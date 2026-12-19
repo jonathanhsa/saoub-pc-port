@@ -352,6 +352,23 @@ static void rt_missing_entry(Ctx *c, uint64_t target) {
         c->x[0] = (uint32_t)r;
         return;
     }
+    /* LuaJIT VM GC-step helper at 0x2383ed8 (called when allocating Lua objects in heavy scenes/chapters) */
+    if (off == 0x2383ed8) {
+        uint64_t x1 = c->x[19] + c->x[28];
+        uint64_t sv_x27 = c->x[30];
+        st64(c->x[23] + 0x20, c->x[19]);
+        st64(c->x[23] + 0x28, x1);
+        st64(c->sp + 0xa8, c->x[21]);
+        c->x[0] = c->x[23];
+        rt_call(c, IMG(0x23853b0));
+        c->x[19] = ld64(c->x[23] + 0x20);
+        c->x[1]  = ld64(c->x[23] + 0x28);
+        c->x[2]  = ld64(c->x[19] - 0x10) & 0x7fffffffffffULL;
+        c->x[28] = c->x[1] - c->x[19];
+        c->x[27] = sv_x27;
+        c->x[30] = sv_x27;
+        return;
+    }
     /* FORGE code cave hook at 0x387c488: check 0x1f47544(x0); if nz return 0; else sub sp,#0x70; b 0x1f457f4 */
     if (off == 0x387c488) {
         uint64_t sv_x0 = c->x[0];

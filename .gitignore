@@ -1,0 +1,40 @@
+# Game binaries, APKs, and extracted game assets (DO NOT COMMIT)
+*.apk
+*.so
+*.dex
+*.jar
+apk_lib/
+asset_list.txt
+missing_entries.txt
+bg.mp4
+bg_trimmed.mp4
+
+# Build outputs, generated recomp C files, and local save data
+build/
+SAOUB-Launcher.exe
+*.exe
+*.dll
+*.o
+*.obj
+*.pdb
+*.log
+*.bmp
+
+# Portable toolchains (JDK, llvm-mingw, ffmpeg, dex2jar)
+_toolchain/
+
+# Rust build artifacts
+launcher/target/
+
+# Local user configuration & saves
+launcher_config.json
+*.local.*
+
+# OS / Editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+__pycache__/
+*.pyc

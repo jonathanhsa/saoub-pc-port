@@ -28,6 +28,11 @@ static uint64_t vt_play[12];
 static uint64_t vt_volume[12];
 static uint64_t vt_sbq[8];
 
+#define SL_NUM_HDRS   8
+#define SL_BLK_BYTES  3528   /* 882 stereo 16-bit frames @ 44.1 kHz = exact 20 ms */
+#define SL_TARGET_Q   4      /* Keep 4 x 20ms = 80ms continuously queued in waveOut */
+#define SL_RING_CAP   65536  /* ~371 ms PCM ring buffer (handles 28800 B startup burst) */
+
 typedef struct SLObj {
     uint64_t vtbl;          /* pointer to vt_object (guest reads **obj) */
     int type;               /* 1=engine, 2=outmix, 3=player */
@@ -48,9 +53,14 @@ typedef struct SLObj {
     CRITICAL_SECTION cs;
     HANDLE ev_done;
     HANDLE th;
-    WAVEHDR hdrs[8];
-    int hdr_used[8];
+    WAVEHDR hdrs[SL_NUM_HDRS];
+    char hdr_buf[SL_NUM_HDRS][SL_BLK_BYTES];
+    int hdr_used[SL_NUM_HDRS];
     int n_queued;
+    uint8_t ring[SL_RING_CAP];
+    uint32_t ring_r;
+    uint32_t ring_w;
+    uint32_t ring_len;
 #endif
 } SLObj;
 
@@ -86,38 +96,99 @@ static void CALLBACK wave_cb(HWAVEOUT hwo, UINT msg, DWORD_PTR inst, DWORD_PTR p
     }
 }
 
+static void sl_ring_push(SLObj *o, const uint8_t *data, uint32_t sz) {
+    if (!o || !data || !sz) return;
+    if (sz > SL_RING_CAP) {
+        data += (sz - SL_RING_CAP);
+        sz = SL_RING_CAP;
+    }
+    uint32_t free_sp = SL_RING_CAP - o->ring_len;
+    if (sz > free_sp) {
+        uint32_t drop = sz - free_sp;
+        o->ring_r = (o->ring_r + drop) % SL_RING_CAP;
+        o->ring_len -= drop;
+    }
+    uint32_t first = SL_RING_CAP - o->ring_w;
+    if (first > sz) first = sz;
+    memcpy(o->ring + o->ring_w, data, first);
+    if (sz > first) memcpy(o->ring, data + first, sz - first);
+    o->ring_w = (o->ring_w + sz) % SL_RING_CAP;
+    o->ring_len += sz;
+}
+
+static uint32_t sl_ring_pop(SLObj *o, uint8_t *out, uint32_t want) {
+    if (!o || !out || !want || o->ring_len == 0) return 0;
+    if (want > o->ring_len) want = o->ring_len;
+    uint32_t first = SL_RING_CAP - o->ring_r;
+    if (first > want) first = want;
+    memcpy(out, o->ring + o->ring_r, first);
+    if (want > first) memcpy(out + first, o->ring, want - first);
+    o->ring_r = (o->ring_r + want) % SL_RING_CAP;
+    o->ring_len -= want;
+    return want;
+}
+
 static DWORD WINAPI sl_audio_thread(LPVOID param) {
     SLObj *o = (SLObj *)param;
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
     Ctx *c = rt_new_thread_ctx();
+    static int cb_cnt = 0;
     while (o->running) {
-        WaitForSingleObject(o->ev_done, 20);
+        WaitForSingleObject(o->ev_done, 10);
         if (!o->running) break;
-        int completed = 0;
+
+        /* 1. Reclaim any completed waveOut blocks */
         EnterCriticalSection(&o->cs);
-        for (int i = 0; i < 8; i++) {
+        for (int i = 0; i < SL_NUM_HDRS; i++) {
             if (o->hdr_used[i] && (o->hdrs[i].dwFlags & WHDR_DONE)) {
                 waveOutUnprepareHeader(o->hwo, &o->hdrs[i], sizeof(WAVEHDR));
-                free(o->hdrs[i].lpData);
-                o->hdrs[i].lpData = NULL;
                 o->hdr_used[i] = 0;
                 if (o->n_queued > 0) o->n_queued--;
-                completed++;
             }
         }
+        int playing = (o->play_state == SL_PLAYSTATE_PLAYING && o->hwo != NULL);
         uint64_t cb = o->cb_fn, ctx = o->cb_ctx, sbq = o->itf_sbq;
-        if (completed == 0 && o->n_queued == 0 && o->play_state == SL_PLAYSTATE_PLAYING && cb) {
-            completed = 1; /* Kick Cricket Audio pump once isRunning() flips true! */
-        }
         LeaveCriticalSection(&o->cs);
-        while (completed > 0 && cb && o->running) {
-            static int cb_cnt = 0;
-            cb_cnt++;
-            if (cb_cnt <= 3) fprintf(stderr, "[opensles] firing audio callback #%d (cb=%#llx)\n", cb_cnt, (unsigned long long)cb);
-            c->x[0] = sbq;
-            c->x[1] = ctx;
-            c->x[30] = 0;
-            rt_call(c, cb);
-            completed--;
+
+        if (!playing || !cb) continue;
+
+        /* 2. Keep SL_TARGET_Q (4 x 20ms = 80ms) continuously queued in waveOut! */
+        for (int pump = 0; pump < 8 && o->running; pump++) {
+            EnterCriticalSection(&o->cs);
+            int q = o->n_queued;
+            uint32_t avail = o->ring_len;
+            int need_more = (q < SL_TARGET_Q && avail < SL_BLK_BYTES);
+            LeaveCriticalSection(&o->cs);
+
+            if (q >= SL_TARGET_Q) break;
+
+            if (need_more) {
+                cb_cnt++;
+                if (cb_cnt <= 3) fprintf(stderr, "[opensles] firing audio callback #%d (cb=%#llx)\n", cb_cnt, (unsigned long long)cb);
+                c->x[0] = sbq;
+                c->x[1] = ctx;
+                c->x[30] = 0;
+                rt_call(c, cb);
+            }
+
+            EnterCriticalSection(&o->cs);
+            if (o->n_queued < SL_TARGET_Q && o->ring_len >= SL_BLK_BYTES) {
+                int slot = -1;
+                for (int i = 0; i < SL_NUM_HDRS; i++) if (!o->hdr_used[i]) { slot = i; break; }
+                if (slot >= 0) {
+                    sl_ring_pop(o, (uint8_t *)o->hdr_buf[slot], SL_BLK_BYTES);
+                    memset(&o->hdrs[slot], 0, sizeof(WAVEHDR));
+                    o->hdrs[slot].lpData = o->hdr_buf[slot];
+                    o->hdrs[slot].dwBufferLength = SL_BLK_BYTES;
+                    MMRESULT m1 = waveOutPrepareHeader(o->hwo, &o->hdrs[slot], sizeof(WAVEHDR));
+                    MMRESULT m2 = waveOutWrite(o->hwo, &o->hdrs[slot], sizeof(WAVEHDR));
+                    if (m1 == MMSYSERR_NOERROR && m2 == MMSYSERR_NOERROR) {
+                        o->hdr_used[slot] = 1;
+                        o->n_queued++;
+                    }
+                }
+            }
+            LeaveCriticalSection(&o->cs);
         }
     }
     return 0;
@@ -275,20 +346,24 @@ static void sl_SBQ_Enqueue(Ctx *c) {
 #ifdef _WIN32
     if (o->hwo) {
         EnterCriticalSection(&o->cs);
-        int slot = -1;
-        for (int i = 0; i < 8; i++) if (!o->hdr_used[i]) { slot = i; break; }
-        if (slot >= 0) {
-            char *copy = (char *)malloc(sz);
-            if (copy) {
-                memcpy(copy, buf, sz);
-                memset(&o->hdrs[slot], 0, sizeof(WAVEHDR));
-                o->hdrs[slot].lpData = copy;
-                o->hdrs[slot].dwBufferLength = sz;
-                MMRESULT m1 = waveOutPrepareHeader(o->hwo, &o->hdrs[slot], sizeof(WAVEHDR));
-                MMRESULT m2 = waveOutWrite(o->hwo, &o->hdrs[slot], sizeof(WAVEHDR));
-                if (enq_cnt <= 3) fprintf(stderr, "[opensles]   waveOut prep=%u write=%u\n", (unsigned)m1, (unsigned)m2);
+        sl_ring_push(o, (const uint8_t *)buf, sz);
+        /* Immediately submit full 20ms blocks if queue is below target depth */
+        while (o->play_state == SL_PLAYSTATE_PLAYING && o->n_queued < SL_TARGET_Q && o->ring_len >= SL_BLK_BYTES) {
+            int slot = -1;
+            for (int i = 0; i < SL_NUM_HDRS; i++) if (!o->hdr_used[i]) { slot = i; break; }
+            if (slot < 0) break;
+            sl_ring_pop(o, (uint8_t *)o->hdr_buf[slot], SL_BLK_BYTES);
+            memset(&o->hdrs[slot], 0, sizeof(WAVEHDR));
+            o->hdrs[slot].lpData = o->hdr_buf[slot];
+            o->hdrs[slot].dwBufferLength = SL_BLK_BYTES;
+            MMRESULT m1 = waveOutPrepareHeader(o->hwo, &o->hdrs[slot], sizeof(WAVEHDR));
+            MMRESULT m2 = waveOutWrite(o->hwo, &o->hdrs[slot], sizeof(WAVEHDR));
+            if (enq_cnt <= 3) fprintf(stderr, "[opensles]   waveOut prep=%u write=%u (q=%d)\n", (unsigned)m1, (unsigned)m2, o->n_queued + 1);
+            if (m1 == MMSYSERR_NOERROR && m2 == MMSYSERR_NOERROR) {
                 o->hdr_used[slot] = 1;
                 o->n_queued++;
+            } else {
+                break;
             }
         }
         LeaveCriticalSection(&o->cs);
@@ -299,7 +374,20 @@ static void sl_SBQ_Enqueue(Ctx *c) {
 static void sl_SBQ_Clear(Ctx *c) {
     SLItfWrap *w = (SLItfWrap *)(uintptr_t)c->x[0];
 #ifdef _WIN32
-    if (w && w->owner && w->owner->hwo) waveOutReset(w->owner->hwo);
+    if (w && w->owner) {
+        SLObj *o = w->owner;
+        if (o->hwo) waveOutReset(o->hwo);
+        EnterCriticalSection(&o->cs);
+        for (int i = 0; i < SL_NUM_HDRS; i++) {
+            if (o->hdr_used[i] && o->hwo) {
+                waveOutUnprepareHeader(o->hwo, &o->hdrs[i], sizeof(WAVEHDR));
+            }
+            o->hdr_used[i] = 0;
+        }
+        o->n_queued = 0;
+        o->ring_r = o->ring_w = o->ring_len = 0;
+        LeaveCriticalSection(&o->cs);
+    }
 #endif
     c->x[0] = SL_RESULT_SUCCESS;
 }

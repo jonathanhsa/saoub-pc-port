@@ -417,6 +417,11 @@ static void rt_missing_entry(Ctx *c, uint64_t target) {
         rt_call(c, IMG(0x1d27ee0));
         return;
     }
+    /* PLT stub at 0xc4dfc0 -> __android_log_print (called from battle code at 0x2673564) */
+    if (off == 0xc4dfc0) {
+        c->x[0] = 0;
+        return;
+    }
     /* FORGE code cave hook at 0x387ce60: ldr x8,[x19,#0x448]; ldr w9,[x19,#0x438]; str w9,[x8]; strb wzr,[x19,#0x431]; b 0x17221b0 */
     if (off == 0x387ce60) {
         uint64_t x8 = ld64(c->x[19] + 0x448);

@@ -16,6 +16,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <mmsystem.h>
+#include <winhttp.h>
 #endif
 
 uint64_t rt_load_image(const char *path, uint64_t *init_array, size_t *init_count, size_t init_max);
@@ -621,31 +622,65 @@ int main(int argc, char **argv) {
                 }
             }
         }
-        if (saoub_pending_xuid_ok > 0) {
-            saoub_pending_xuid_ok--;
-            if (saoub_pending_xuid_ok == 0) {
-                uint64_t fn_x = rt_find_export("Java_net_gree_gamelib_payment_cocos2dx_QueryXuidListener_nativeOnSuccess");
-                if (fn_x) {
-                    fprintf(stderr, "[payment] firing deferred QueryXuidListener.nativeOnSuccess\n");
-                    c->x[0] = rt_jni_env; c->x[1] = 0;
-                    c->x[2] = rt_jni_new_string("100000001");
-                    c->x[3] = rt_jni_new_string("forge_pc_sig");
-                    c->x[30] = 0;
-                    rt_call(c, fn_x);
+        if (saoub_pending_xuid_ok > 0 || saoub_pending_regxuid_ok > 0) {
+            static char s_real_uid[64] = "";
+            if (s_real_uid[0] == '\0') {
+#ifdef _WIN32
+                int port = getenv("FORGE_BRIDGE_PORT") ? atoi(getenv("FORGE_BRIDGE_PORT")) : 28080;
+                HINTERNET hs = WinHttpOpen(L"SAOUB-FORGE-PC/1.0", WINHTTP_ACCESS_TYPE_NO_PROXY, NULL, NULL, 0);
+                if (hs) {
+                    HINTERNET hc = WinHttpConnect(hs, L"127.0.0.1", (INTERNET_PORT)port, 0);
+                    if (hc) {
+                        HINTERNET hr = WinHttpOpenRequest(hc, L"GET", L"/forge/user-id", NULL,
+                                                          WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, 0);
+                        if (hr) {
+                            WinHttpSetTimeouts(hr, 2000, 2000, 3000, 3000);
+                            if (WinHttpSendRequest(hr, WINHTTP_NO_ADDITIONAL_HEADERS, 0, NULL, 0, 0, 0) &&
+                                WinHttpReceiveResponse(hr, NULL)) {
+                                DWORD got = 0;
+                                if (WinHttpReadData(hr, s_real_uid, sizeof(s_real_uid) - 1, &got) && got > 0) {
+                                    s_real_uid[got] = '\0';
+                                    while (got > 0 && (s_real_uid[got - 1] == '\r' || s_real_uid[got - 1] == '\n' || s_real_uid[got - 1] == ' '))
+                                        s_real_uid[--got] = '\0';
+                                }
+                            }
+                            WinHttpCloseHandle(hr);
+                        }
+                        WinHttpCloseHandle(hc);
+                    }
+                    WinHttpCloseHandle(hs);
+                }
+#endif
+                if (s_real_uid[0] != '\0') {
+                    fprintf(stderr, "[payment] resolved real FORGE userId=%s\n", s_real_uid);
                 }
             }
-        }
-        if (saoub_pending_regxuid_ok > 0) {
-            saoub_pending_regxuid_ok--;
-            if (saoub_pending_regxuid_ok == 0) {
-                uint64_t fn_rx = rt_find_export("Java_net_gree_gamelib_payment_cocos2dx_RegisterXuidListener_nativeOnSuccess");
-                if (fn_rx) {
-                    fprintf(stderr, "[payment] firing deferred RegisterXuidListener.nativeOnSuccess\n");
-                    c->x[0] = rt_jni_env; c->x[1] = 0;
-                    c->x[2] = rt_jni_new_string("100000001");
-                    c->x[3] = rt_jni_new_string("forge_pc_sig");
-                    c->x[30] = 0;
-                    rt_call(c, fn_rx);
+            if (saoub_pending_xuid_ok > 0) {
+                saoub_pending_xuid_ok--;
+                if (saoub_pending_xuid_ok == 0) {
+                    uint64_t fn_x = rt_find_export("Java_net_gree_gamelib_payment_cocos2dx_QueryXuidListener_nativeOnSuccess");
+                    if (fn_x) {
+                        fprintf(stderr, "[payment] firing deferred QueryXuidListener.nativeOnSuccess (uid=%s)\n", s_real_uid);
+                        c->x[0] = rt_jni_env; c->x[1] = 0;
+                        c->x[2] = rt_jni_new_string(s_real_uid);
+                        c->x[3] = rt_jni_new_string("forge_pc_sig");
+                        c->x[30] = 0;
+                        rt_call(c, fn_x);
+                    }
+                }
+            }
+            if (saoub_pending_regxuid_ok > 0) {
+                saoub_pending_regxuid_ok--;
+                if (saoub_pending_regxuid_ok == 0) {
+                    uint64_t fn_rx = rt_find_export("Java_net_gree_gamelib_payment_cocos2dx_RegisterXuidListener_nativeOnSuccess");
+                    if (fn_rx) {
+                        fprintf(stderr, "[payment] firing deferred RegisterXuidListener.nativeOnSuccess (uid=%s)\n", s_real_uid);
+                        c->x[0] = rt_jni_env; c->x[1] = 0;
+                        c->x[2] = rt_jni_new_string(s_real_uid);
+                        c->x[3] = rt_jni_new_string("forge_pc_sig");
+                        c->x[30] = 0;
+                        rt_call(c, fn_rx);
+                    }
                 }
             }
         }

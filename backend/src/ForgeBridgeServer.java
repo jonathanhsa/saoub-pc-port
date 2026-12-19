@@ -109,6 +109,17 @@ public class ForgeBridgeServer {
                     try (OutputStream os = ex.getResponseBody()) { os.write(data); }
                     return;
                 }
+                if (rawPath.equals("/forge/user-id")) {
+                    String uid = "";
+                    synchronized (API_LOCK) {
+                        uid = readActiveUserId(dataRoot);
+                    }
+                    byte[] data = uid.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    ex.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
+                    ex.sendResponseHeaders(200, data.length);
+                    try (OutputStream os = ex.getResponseBody()) { os.write(data); }
+                    return;
+                }
                 if (rawPath.equals("/forge/shop/balance-tsv")) {
                     String bal = net.wrightflyer.toybox.OfflineBackend.balance();
                     long free = 0, charge = 0, total = 0;
@@ -235,6 +246,17 @@ public class ForgeBridgeServer {
                 String ct;
                 String opId;
                 synchronized (API_LOCK) {
+                    if (rawPath.equals("/api/user/push") && reqBody.length > 0) {
+                        String reqStr = new String(reqBody, java.nio.charset.StandardCharsets.UTF_8);
+                        if (reqStr.contains("\"userId\":100000001")) {
+                            String realUid = readActiveUserId(dataRoot);
+                            if (!realUid.isEmpty() && !"100000001".equals(realUid)) {
+                                reqStr = reqStr.replace("\"userId\":100000001", "\"userId\":" + realUid);
+                                reqBody = reqStr.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                                appendBridgeLog("[forge-bridge] sanitized legacy userId 100000001 -> " + realUid + " in /api/user/push");
+                            }
+                        }
+                    }
                     HttpURLConnection conn = (HttpURLConnection) OfflineConnection.open(targetUrl);
                     if ("POST".equalsIgnoreCase(method) || reqBody.length > 0) {
                         conn.setDoOutput(true);
@@ -288,6 +310,36 @@ public class ForgeBridgeServer {
     }
 
     private static File sBridgeLog = null;
+
+    private static String readActiveUserId(File dataRoot) {
+        try {
+            File slotsDir = new File(dataRoot, "files\\offline\\slots");
+            File best = findNewestSaveJson(slotsDir, null);
+            if (best == null || !best.isFile()) return "";
+            String raw = java.nio.file.Files.readString(best.toPath(), java.nio.charset.StandardCharsets.UTF_8);
+            org.json.JSONObject root = new org.json.JSONObject(raw);
+            org.json.JSONArray info = root.getJSONObject("tables").getJSONArray("info");
+            if (info.length() > 0) {
+                long uid = info.getJSONObject(0).optLong("userId", 0L);
+                if (uid > 0L) return Long.toString(uid);
+            }
+        } catch (Throwable ignored) {}
+        return "";
+    }
+
+    private static File findNewestSaveJson(File dir, File best) {
+        if (dir == null || !dir.isDirectory()) return best;
+        File[] list = dir.listFiles();
+        if (list == null) return best;
+        for (File f : list) {
+            if (f.isDirectory()) {
+                best = findNewestSaveJson(f, best);
+            } else if ("save-v1.json".equals(f.getName())) {
+                if (best == null || f.lastModified() > best.lastModified()) best = f;
+            }
+        }
+        return best;
+    }
 
     private static synchronized void appendBridgeLog(String msg) {
         try {

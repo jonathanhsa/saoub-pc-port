@@ -15,10 +15,11 @@
 [![Launcher](https://img.shields.io/badge/Launcher-Rust%20%2B%20egui-DEA584?style=for-the-badge&logo=rust&logoColor=09101A)](launcher/)
 [![Graphics](https://img.shields.io/badge/Graphics-ANGLE%20GLES%203.0%20%2F%20D3D11-8B5CF6?style=for-the-badge)](runtime/saoub_upscale.c)
 [![Game Revival](https://img.shields.io/badge/Revival-REFORGE%20Collective-F5C556?style=for-the-badge)](https://reforgeproject.online)
+[![Discord](https://img.shields.io/badge/Join%20Discord-Community-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/ckkPY3qcTM)
 
 <br/>
 
-[Features](#-features) • [Upscaling](#-cross-gpu-upscaling) • [Architecture](#-architecture) • [Build Guide](#-build-guide) • [Project Layout](#-project-layout) • [Disclaimer](#-disclaimer)
+[Features](#-features) • [Upscaling](#-cross-gpu-upscaling) • [Architecture](#-architecture) • [Build Guide](#-build-guide) • [Project Layout](#-project-layout) • [Discord](https://discord.gg/ckkPY3qcTM) • [Disclaimer](#-disclaimer)
 
 </div>
 

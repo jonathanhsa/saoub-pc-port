@@ -1206,6 +1206,24 @@ impl eframe::App for SaoubLauncher {
                 draw_sao_emblem(&painter, Pos2::new(side_rect.center().x, 34.0), t);
 
                 // Sidebar bottom crisp vector icon buttons
+                let dc_rect = Rect::from_center_size(Pos2::new(side_rect.center().x, rect.bottom() - 116.0), Vec2::splat(34.0));
+                if icon_button(
+                    ui,
+                    dc_rect,
+                    "side_discord",
+                    "Join Discord Community",
+                    false,
+                    |p, c, col, _| {
+                        // Crisp minimalist Discord gamepad/chat glyph
+                        let body = Rect::from_center_size(c + Vec2::new(0.0, -0.5), Vec2::new(16.0, 11.5));
+                        p.rect_filled(body, Rounding::same(4.2), Color32::from_rgba_unmultiplied(88, 101, 242, 42));
+                        p.rect_stroke(body, Rounding::same(4.2), Stroke::new(1.4_f32, col));
+                        p.circle_filled(c + Vec2::new(-3.2, -0.5), 1.5, col);
+                        p.circle_filled(c + Vec2::new(3.2, -0.5), 1.5, col);
+                    },
+                ) {
+                    open_url("https://discord.gg/ckkPY3qcTM");
+                }
                 let wb_rect = Rect::from_center_size(Pos2::new(side_rect.center().x, rect.bottom() - 74.0), Vec2::splat(34.0));
                 if icon_button(ui, wb_rect, "side_web", "reforgeproject.online", false, draw_icon_globe) {
                     open_url("https://reforgeproject.online");

@@ -73,7 +73,7 @@ static const char *VS_SRC =
     "  gl_Position = vec4(aPos, 0.0, 1.0);\n"
     "}\n";
 
-/* FSR 1.0 / RCAS-inspired edge-adaptive sharpen */
+/* FSR 1.0 / RCAS-inspired edge-adaptive sharpen (safe lobe weight, strictly clamped to [mn, mx]) */
 static const char *FS_FSR1 =
     "precision mediump float;\n"
     "varying vec2 vUv;\n"
@@ -88,15 +88,12 @@ static const char *FS_FSR1 =
     "  vec3 e = texture2D(uTex, vUv + vec2( px.x, 0.0)).rgb;\n"
     "  vec3 mn = min(min(min(n, s), min(w, e)), c);\n"
     "  vec3 mx = max(max(max(n, s), max(w, e)), c);\n"
-    "  float lumaC = dot(c, vec3(0.299, 0.587, 0.114));\n"
-    "  float lumaRing = dot((n + s + w + e) * 0.25, vec3(0.299, 0.587, 0.114));\n"
-    "  vec3 amp = clamp(min(mn, 1.0 - mx) / max(mx, vec3(0.0001)), 0.0, 1.0);\n"
-    "  float peak = -0.35;\n"
-    "  vec3 wt = sqrt(amp) * peak;\n"
-    "  vec3 outC = (c + (n + s + w + e) * wt) / (1.0 + 4.0 * wt);\n"
-    "  float edge = clamp(abs(lumaC - lumaRing) * 2.5, 0.0, 0.25);\n"
-    "  outC = mix(outC, clamp(outC + (c - (n + s + w + e) * 0.25) * 0.45, mn, mx), edge);\n"
-    "  gl_FragColor = vec4(clamp(outC, 0.0, 1.0), 1.0);\n"
+    "  /* Official RCAS safe limit: lobe strictly in [-0.14, 0.0] so denominator >= 0.44 */\n"
+    "  vec3 hitMin = min(mn, 1.0 - mx) / max(mx, vec3(0.0001));\n"
+    "  vec3 amp = sqrt(clamp(hitMin, 0.0, 1.0));\n"
+    "  vec3 wt = amp * (-0.14);\n"
+    "  vec3 outC = (c + (n + s + w + e) * wt) / max(1.0 + 4.0 * wt, vec3(0.44));\n"
+    "  gl_FragColor = vec4(clamp(outC, mn, mx), 1.0);\n"
     "}\n";
 
 /* AMD Contrast Adaptive Sharpening (CAS) */
@@ -114,13 +111,11 @@ static const char *FS_CAS =
     "  vec3 h = texture2D(uTex, vUv + vec2(0.0,  px.y)).rgb;\n"
     "  vec3 mn = min(min(min(d, e), min(f, b)), h);\n"
     "  vec3 mx = max(max(max(d, e), max(f, b)), h);\n"
-    "  vec3 rmx = 1.0 / max(mx, vec3(0.0001));\n"
-    "  vec3 amp = clamp(min(mn, 2.0 - mx) * rmx, 0.0, 1.0);\n"
-    "  amp = sqrt(amp);\n"
-    "  float peak = -1.0 / mix(8.0, 5.0, 0.65);\n"
+    "  vec3 amp = sqrt(clamp(min(mn, 2.0 - mx) / max(mx, vec3(0.0001)), 0.0, 1.0));\n"
+    "  float peak = -1.0 / mix(10.0, 6.0, 0.5);\n"
     "  vec3 w = amp * peak;\n"
-    "  vec3 outC = (e + (b + d + f + h) * w) / (1.0 + 4.0 * w);\n"
-    "  gl_FragColor = vec4(clamp(outC, 0.0, 1.0), 1.0);\n"
+    "  vec3 outC = (e + (b + d + f + h) * w) / max(1.0 + 4.0 * w, vec3(0.44));\n"
+    "  gl_FragColor = vec4(clamp(outC, mn, mx), 1.0);\n"
     "}\n";
 
 /* NVIDIA NIS-inspired directional sharpen with halo clamp */
@@ -143,8 +138,7 @@ static const char *FS_NIS =
     "  vec3 blur = (n + s + w + e) * 0.175 + (nw + ne + sw + se) * 0.075;\n"
     "  vec3 mn = min(min(min(n, s), min(w, e)), c);\n"
     "  vec3 mx = max(max(max(n, s), max(w, e)), c);\n"
-    "  vec3 detail = c - blur;\n"
-    "  vec3 outC = clamp(c + detail * 0.55, mn, mx);\n"
+    "  vec3 outC = clamp(c + (c - blur) * 0.35, mn, mx);\n"
     "  gl_FragColor = vec4(outC, 1.0);\n"
     "}\n";
 
@@ -205,7 +199,7 @@ static const char *FS_ANIME4K =
     "  vec3 lap = (c * 4.0 - (n + s + w + e));\n"
     "  vec3 mn = min(min(min(n, s), min(w, e)), c);\n"
     "  vec3 mx = max(max(max(n, s), max(w, e)), c);\n"
-    "  vec3 outC = clamp(c + lap * str * 0.42, mn, mx);\n"
+    "  vec3 outC = clamp(c + lap * str * 0.24, mn, mx);\n"
     "  gl_FragColor = vec4(outC, 1.0);\n"
     "}\n";
 

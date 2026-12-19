@@ -1,38 +1,168 @@
+<div align="center">
+
+<img src="launcher/assets/bg_banner.png" alt="SAOUB:FORGE Native Windows PC Port" width="100%" />
+
+<br/>
+
+<img src="launcher/assets/icon.png" alt="SAOUB:FORGE Icon" width="96" height="96" style="border-radius: 18px;" />
+
 # SAOUB:FORGE — Native Windows PC Port
 
-Native Windows x86-64 static recompilation port of **SAOUB:FORGE** (*Sword Art Online: Unleash Blading*) with:
-- **ARM64 → x86-64 Static Recompilation Runtime** (`runtime/`) — ANGLE EGL/GLES 2.0/3.0, OpenSL ES → Windows `waveOut` audio, WinHTTP bridge, live keyboard/EditBox input, and FORGE Free Shop integration.
-- **Cross-GPU Spatial Upscaling** (`runtime/saoub_upscale.c`) — Works on NVIDIA, AMD, and Intel GPUs (`OFF`, `FSR 1.0`, `AMD CAS`, `NVIDIA NIS`, `Bicubic`, `Anime4K`) with `Windowed` / `Borderless` / `Fullscreen` and Per-Monitor DPI Awareness.
-- **Portable Java Bridge** (`backend/src/ForgeBridgeServer.java`) — Connects locally to REFORGE's `OfflineBackend` for saves, Free Shop, 50-week Banner Calendar time travel, and Gift Code generation/redemption.
-- **Native Rust Launcher** (`launcher/`) — SAO Alicization-style HUD with live patch notes, auto data download/repair, Display/Graphics/Audio settings, 50-week Banner Calendar, and Gift Code Generator.
+**A lightweight native Windows x86-64 static recompilation port of *Sword Art Online: Unleash Blading* (`Alicization Rising Steel`), powered by ANGLE, a portable FORGE bridge, and a custom Rust launcher.**
 
-> **Disclaimer:** This repository contains **source code and tooling only**. It does **not** include game APKs, proprietary binaries, game data, or copyrighted media assets.
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11%20x64-0078D4?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/jonathanhsa/saoub-pc-port)
+[![Runtime](https://img.shields.io/badge/Runtime-ARM64%20→%20x86--64%20Recomp-2CE5D4?style=for-the-badge&logo=c&logoColor=09101A)](runtime/)
+[![Launcher](https://img.shields.io/badge/Launcher-Rust%20%2B%20egui-DEA584?style=for-the-badge&logo=rust&logoColor=09101A)](launcher/)
+[![Graphics](https://img.shields.io/badge/Graphics-ANGLE%20GLES%203.0%20%2F%20D3D11-8B5CF6?style=for-the-badge)](runtime/saoub_upscale.c)
+[![Game Revival](https://img.shields.io/badge/Revival-REFORGE%20Collective-F5C556?style=for-the-badge)](https://reforgeproject.online)
 
-## Project Structure
-- `runtime/` — C runtime shims (GLES/ANGLE, OpenSL ES audio, WinHTTP, JNI, FORGE shop, spatial upscalers)
-- `launcher/` — Rust (`eframe`/`egui`) native PC launcher
-- `backend/src/` — `ForgeBridgeServer.java` and minimal Android compatibility stubs
-- `tools/` — ARM64 → C static translator scripts
-- `build.py` — Disassemble, translate, compile, and link pipeline
+<br/>
 
-## Requirements (Local Build)
-Provide your own **SAOUB:FORGE** APK (`lib/arm64-v8a/libapp.so`) and portable toolchains under `_toolchain/`:
-- `_toolchain/llvm-mingw/` (clang + lld)
-- `_toolchain/jdk/` (JDK 21)
-- `_toolchain/dex2jar/`
-- `_toolchain/ffmpeg/` (optional, for launcher background video compression)
-- Rust toolchain (`x86_64-pc-windows-gnullvm`)
+[Features](#-features) • [Upscaling](#-cross-gpu-upscaling) • [Architecture](#-architecture) • [Build Guide](#-build-guide) • [Project Layout](#-project-layout) • [Disclaimer](#-disclaimer)
 
-## Building
-1. **Game Executable (`build/saoub.exe`):**
-   ```powershell
-   python build.py
-   # Incremental rebuild after editing runtime/*.c:
-   python build.py --skip-translate
-   ```
-2. **Launcher (`SAOUB-Launcher.exe`):**
-   ```powershell
-   cd launcher
-   cargo build --release
-   ```
-3. *(Optional)* Place your own background video as `bg.mp4` next to `SAOUB-Launcher.exe`.
+</div>
+
+---
+
+> [!IMPORTANT]
+> **Source Code & Tooling Only:** This repository does **not** include game APKs, proprietary binaries, game data, or copyrighted media assets. You must supply your own **SAOUB:FORGE** APK (`lib/arm64-v8a/libapp.so`) to build and run locally.
+
+---
+
+## ✨ Features
+
+| Category | What's Included |
+| :--- | :--- |
+| **Native Performance** | Static **ARM64 → x86-64** recompilation (`saoub.exe`) — no Android emulator overhead, lightweight memory footprint, and `timeBeginPeriod(1)` hybrid frame pacing. |
+| **Display & DPI** | Per-Monitor **DPI Aware V2** (`Windowed`, `Borderless`, and exclusive `Fullscreen`), `720p`–`4K` presets, `75%`–`200%` internal render scale, `30 / 45 / 60 / 120 / Uncapped` FPS limiter, V-Sync, and `Alt+Enter` / `F11` quick toggle. |
+| **Cross-GPU Upscaling** | Built-in **OpenGL ES 2.0/3.0** spatial post-process shaders (`saoub_upscale.c`) working on **NVIDIA, AMD, and Intel** GPUs + 8× anisotropic texture filtering. |
+| **Audio Engine** | Real **OpenSL ES → Windows `waveOut`** bridge (`shims_opensles.c`) for Cricket Audio BGM, SFX, and voice playback with master volume & auto-mute on Alt-Tab. |
+| **PC Input** | Direct mouse-to-touch mapping and live PC keyboard typing for in-game `EditBox` inputs (create username, search, chat). |
+| **SAO Rust Launcher** | Frameless **Alicization HUD** launcher (`eframe`/`egui`) with live patch notes from `reforgeproject.online`, auto game data download/pause/resume/repair, and custom MP4 background support. |
+| **50-Week Banner Calendar** | Browse the full **50-week scout & event schedule** with live banner artwork from `reforgeproject.online/calendar/`, character search, and **time-jump** directly into any week (`OfflineCalendar.moveWeek`). |
+| **Gift Code Generator** | Browse **1,890 official presets** (`Diamond Cubes`, `Forge Points`, `Skip Tickets`, characters, weapons, armor, rings, materials, outfits, songs) and generate valid `FRG-` codes or redeem straight to your active save. |
+| **FORGE Free Shop** | End-to-end local bridge connecting `OfflineBackend` catalog, balance, and purchases directly into the in-game Shop JNI. |
+
+---
+
+## 🔍 Cross-GPU Upscaling
+
+Mobile 2D assets can look soft on large desktop monitors. Select any universal spatial shader in **Settings → Graphics & Upscaling**:
+
+| Mode | Description | GPU Support |
+| :--- | :--- | :---: |
+| **`ANIME4K`** | 2D edge-aware line-art sharpening — tuned for anime sprites & crisp UI edges | NVIDIA / AMD / Intel |
+| **`FSR 1.0`** | Edge-adaptive spatial upscale + RCAS contrast-adaptive sharpening | NVIDIA / AMD / Intel |
+| **`AMD CAS`** | Lightweight Contrast Adaptive Sharpening with minimal overhead | NVIDIA / AMD / Intel |
+| **`NVIDIA NIS`** | Directional 5-tap sharpening with halo clamping | NVIDIA / AMD / Intel |
+| **`BICUBIC`** | Catmull-Rom 16-tap smooth interpolation | NVIDIA / AMD / Intel |
+| **`OFF`** | Standard hardware bilinear filtering | NVIDIA / AMD / Intel |
+
+> [!TIP]
+> **Recommended for sharp anime visuals:** `BORDERLESS` + **`ANIME4K`** (or `FSR 1.0`) + **`150%` Render Scale** + **Anisotropic Sharp Textures ON**.
+
+> [!NOTE]
+> Temporal AI upscalers (**DLSS 2/3/4**, **FSR 2/3/4**, **XeSS 1/2**) require 3D per-pixel motion vectors, depth buffers, and jittered camera projection. Because *SAOUB* uses a **2D Cocos2d-x / OpenGL ES** renderer, those temporal modes cannot be activated on any GPU.
+
+---
+
+## 🏗 Architecture
+
+```mermaid
+flowchart LR
+    L["SAOUB-Launcher.exe\n(Rust + egui)"] -->|Spawns & Configures| G["saoub.exe\n(ARM64→x86-64 Recomp)"]
+    L -->|Starts & Controls| B["ForgeBridgeServer\n(Java 21 Localhost:28080)"]
+    G -->|OpenGL ES 2/3| A["ANGLE\n(Direct3D 11)"]
+    A -->|Post-Process| U["Spatial Upscaler\n(FSR1 / CAS / NIS / Anime4K)"]
+    G -->|OpenSL ES| W["Windows waveOut\n(Cricket Audio)"]
+    G -->|WinHTTP / Shop / Assets| B
+    B -->|Saves / Calendar / Codes| R["REFORGE OfflineBackend\n(Local Save Slot)"]
+```
+
+---
+
+## 📂 Project Layout
+
+```text
+saoub-pc-port/
+├── build.py                # Disassemble, translate, compile & link pipeline
+├── Run-SAOUB.bat           # Quick direct launch helper
+├── runtime/                # C runtime shims
+│   ├── main_saoub.c        #   Win32 window, DPI, display modes, frame pacer, EditBox
+│   ├── shims_gles.c        #   ANGLE EGL / OpenGL ES 2.0/3.0 shim + anisotropic filtering
+│   ├── saoub_upscale.c     #   Cross-GPU GLES spatial upscaler shaders (FSR1/CAS/NIS/Bicubic/Anime4K)
+│   ├── shims_opensles.c    #   OpenSL ES → Windows waveOut PCM audio backend
+│   ├── saoub_http.c        #   WinHTTP bridge to localhost ForgeBridgeServer
+│   ├── saoub_shop.c/.h     #   FORGE Free Shop catalog, balance & purchase client
+│   ├── jni.c / rt.c        #   Emulated JavaVM/JNIEnv & ARM64 runtime core
+│   └── ...                 #   POSIX/bionic compatibility shims
+├── backend/src/            # ForgeBridgeServer.java + minimal Android stubs
+├── launcher/               # Native Rust (eframe/egui) launcher
+│   ├── src/main.rs         #   Main HUD, downloader, repair, Settings console
+│   ├── src/calendar.rs     #   50-week Banner Calendar & Time Travel modal
+│   ├── src/codes.rs        #   Gift Code & Resource Generator modal
+│   ├── src/ui_kit.rs       #   Custom SAO Alicization UI widgets & vector icons
+│   └── src/video.rs        #   Hardware Media Foundation MP4 background player
+└── tools/                  # ARM64 → C static translator & toolchain setup
+```
+
+---
+
+## 🛠 Build Guide
+
+### 1. Prerequisites
+Place portable toolchains under `_toolchain/` (kept out of Git):
+- **`_toolchain/llvm-mingw/`** — `x86_64-w64-mingw32-clang` + `lld`
+- **`_toolchain/jdk/`** — Temurin JDK 21
+- **`_toolchain/dex2jar/`** — dex-tools (to convert your APK's `classes.dex` / `classes2.dex`)
+- **`_toolchain/ffmpeg/`** *(optional)* — for compressing custom launcher background videos
+- **Rust toolchain** with target `x86_64-pc-windows-gnullvm`
+- **Your own SAOUB:FORGE APK** (`lib/arm64-v8a/libapp.so` extracted to `apk_lib/`)
+
+### 2. Build the Game Runtime (`build/saoub.exe`)
+```powershell
+# Full disassemble + ARM64 -> C translation + compile + link
+python build.py
+
+# Fast incremental rebuild after editing runtime/*.c
+python build.py --skip-translate
+```
+
+### 3. Build the Launcher (`SAOUB-Launcher.exe`)
+```powershell
+cd launcher
+cargo +stable-x86_64-pc-windows-gnullvm build --release
+copy target\release\saoub-launcher.exe ..\SAOUB-Launcher.exe
+```
+
+### 4. Compile `ForgeBridgeServer`
+```powershell
+$cp = "build\backend\bridge;build\backend\forge_backend.jar;build\backend\classes1.jar;build\backend\org-json.jar;build\backend\gson.jar"
+_toolchain\jdk\jdk-21.0.13.1+2\bin\javac.exe -cp $cp -d build\backend\bridge backend\src\ForgeBridgeServer.java
+```
+
+*(Optional)* Place any custom looping MP4 file next to `SAOUB-Launcher.exe` as `bg.mp4`.
+
+---
+
+## ⌨ In-Game Hotkeys
+
+| Hotkey | Action |
+| :--- | :--- |
+| **`Alt + Enter`** or **`F11`** | Toggle Borderless Fullscreen |
+| **`Enter`** | Confirm in-game EditBox text input |
+| **`Esc`** | Close active EditBox / Exit game |
+
+---
+
+## 🙏 Credits
+
+- **[REFORGE Collective](https://reforgeproject.online)** — for preserving and reviving *Sword Art Online: Unleash Blading* (`SAOUB:FORGE`), plus the public calendar and code preset tools.
+- **[ANGLE](https://chromium.googlesource.com/angle/angle)** — OpenGL ES 2.0/3.0 over Direct3D 11 on Windows.
+- **[eframe / egui](https://github.com/emilk/egui)** — powering the native Rust launcher UI.
+
+---
+
+## ⚖ Disclaimer
+
+*Sword Art Online: Unleash Blading* (*Alicization Rising Steel*) and all related names, characters, and assets are the property of their respective copyright holders (BANDAI NAMCO Entertainment Inc. / Reki Kawahara / KADOKAWA). This is an unofficial fan preservation & recompilation tooling project with **no commercial purpose**. No game assets, APKs, or proprietary binaries are distributed in this repository.

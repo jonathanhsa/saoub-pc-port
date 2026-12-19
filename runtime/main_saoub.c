@@ -26,6 +26,7 @@ void rt_jni_init(void);
 uint64_t rt_find_export(const char *name);
 uint64_t rt_jni_new_object(const char *cls);
 uint64_t rt_jni_new_string(const char *s);
+uint64_t rt_jni_new_array(const char *role, const void *data, size_t elem_size, size_t count);
 uint64_t rt_jni_new_empty_obj_array(void);
 uint64_t rt_jni_new_forge_product_array(int only_subs);
 uint64_t rt_jni_new_forge_order(const ForgeProduct *fp);
@@ -178,6 +179,28 @@ static void map_mouse_to_render(float mx, float my, float *ox, float *oy) {
     *oy = my * sy;
 }
 
+/* Virtual analog stick (WASD / Arrow keys -> pointer id 1) & battle hotkeys */
+static int g_vjoy_active = 0;
+static int g_vjoy_key_w = 0, g_vjoy_key_a = 0, g_vjoy_key_s = 0, g_vjoy_key_d = 0;
+static float g_vjoy_last_x = 0.0f, g_vjoy_last_y = 0.0f;
+
+static void push_hotkey_tap(float nx, float ny) {
+    float x = nx * (float)g_render_w;
+    float y = ny * (float)g_render_h;
+    push_touch(1, x, y);
+    push_touch(3, x, y);
+}
+
+static void vjoy_set_key(WPARAM wp, int down) {
+    switch (wp) {
+    case 'W': case VK_UP:    g_vjoy_key_w = down; break;
+    case 'S': case VK_DOWN:  g_vjoy_key_s = down; break;
+    case 'A': case VK_LEFT:  g_vjoy_key_a = down; break;
+    case 'D': case VK_RIGHT: g_vjoy_key_d = down; break;
+    default: break;
+    }
+}
+
 static LRESULT CALLBACK saoub_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_CLOSE:
@@ -192,6 +215,9 @@ static LRESULT CALLBACK saoub_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         }
         return 0;
     case WM_ACTIVATEAPP:
+        if (!wp) {
+            g_vjoy_key_w = g_vjoy_key_a = g_vjoy_key_s = g_vjoy_key_d = 0;
+        }
         if (g_mute_unfocus) {
             saoub_audio_set_master_volume(g_master_vol, wp ? 0 : 1);
         }
@@ -280,6 +306,24 @@ static LRESULT CALLBACK saoub_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
             }
             g_running = 0; PostQuitMessage(0); return 0;
         }
+        if (!g_eb_active) {
+            vjoy_set_key(wp, 1);
+            if (!(lp & (1 << 30))) { /* ignore auto-repeat for tap hotkeys */
+                switch (wp) {
+                case '1': push_hotkey_tap(0.62f, 0.85f); return 0; /* Skill 1 */
+                case '2': push_hotkey_tap(0.76f, 0.85f); return 0; /* Skill 2 */
+                case '3': push_hotkey_tap(0.90f, 0.85f); return 0; /* Skill 3 */
+                case '4': case 'R': push_hotkey_tap(0.48f, 0.85f); return 0; /* Incarnate / Switch */
+                case VK_SPACE: push_hotkey_tap(0.86f, 0.72f); return 0; /* Confirm / Action */
+                case 'Q': push_hotkey_tap(0.20f, 0.36f); return 0; /* Target Left */
+                case 'E': push_hotkey_tap(0.80f, 0.36f); return 0; /* Target Right */
+                default: break;
+                }
+            }
+        }
+        break;
+    case WM_KEYUP:
+        vjoy_set_key(wp, 0);
         break;
     }
     return DefWindowProcA(hwnd, msg, wp, lp);
@@ -475,6 +519,7 @@ int main(int argc, char **argv) {
 
     uint64_t fn_render = rt_find_export("Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeRender");
     uint64_t fn_tbegin = rt_find_export("Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeTouchesBegin");
+    uint64_t fn_tmove  = rt_find_export("Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeTouchesMove");
     uint64_t fn_tend   = rt_find_export("Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeTouchesEnd");
     g_fn_surf_changed  = rt_find_export("Java_org_cocos2dx_lib_Cocos2dxRenderer_nativeOnSurfaceChanged");
 
@@ -499,12 +544,22 @@ int main(int argc, char **argv) {
         }
         if (!g_running) break;
 #endif
-        /* Forward mouse touches */
+        /* Forward mouse touches (Begin / Move / End on pointer id 0) */
         for (int i = 0; i < g_tev_n; i++) {
             if (g_tev[i].type == 1 && fn_tbegin) {
                 c->x[0] = rt_jni_env; c->x[1] = 0; c->x[2] = 0; /* pointer id 0 */
                 c->v[0].f[0] = g_tev[i].x; c->v[1].f[0] = g_tev[i].y; c->x[30] = 0;
                 rt_call(c, fn_tbegin);
+            } else if (g_tev[i].type == 2 && fn_tmove) {
+                int32_t ids[1] = { 0 };
+                float xs[1] = { g_tev[i].x };
+                float ys[1] = { g_tev[i].y };
+                c->x[0] = rt_jni_env; c->x[1] = 0;
+                c->x[2] = rt_jni_new_array("[I", ids, sizeof(int32_t), 1);
+                c->x[3] = rt_jni_new_array("[F", xs, sizeof(float), 1);
+                c->x[4] = rt_jni_new_array("[F", ys, sizeof(float), 1);
+                c->x[30] = 0;
+                rt_call(c, fn_tmove);
             } else if (g_tev[i].type == 3 && fn_tend) {
                 c->x[0] = rt_jni_env; c->x[1] = 0; c->x[2] = 0;
                 c->v[0].f[0] = g_tev[i].x; c->v[1].f[0] = g_tev[i].y; c->x[30] = 0;
@@ -512,6 +567,47 @@ int main(int argc, char **argv) {
             }
         }
         g_tev_n = 0;
+
+        /* Virtual Analog Stick: WASD / Arrow Keys -> smooth touch drag on pointer id 1 */
+        {
+            float dx = (float)(g_vjoy_key_d - g_vjoy_key_a);
+            float dy = (float)(g_vjoy_key_s - g_vjoy_key_w);
+            int want = (!g_eb_active && (dx != 0.0f || dy != 0.0f));
+            float cx = 0.20f * (float)g_render_w;
+            float cy = 0.72f * (float)g_render_h;
+            float rad = 0.12f * (float)g_render_h;
+            if (want) {
+                if (dx != 0.0f && dy != 0.0f) { dx *= 0.70710678f; dy *= 0.70710678f; }
+                float tx = cx + dx * rad;
+                float ty = cy + dy * rad;
+                if (!g_vjoy_active && fn_tbegin) {
+                    g_vjoy_active = 1;
+                    g_vjoy_last_x = cx;
+                    g_vjoy_last_y = cy;
+                    c->x[0] = rt_jni_env; c->x[1] = 0; c->x[2] = 1; /* pointer id 1 */
+                    c->v[0].f[0] = cx; c->v[1].f[0] = cy; c->x[30] = 0;
+                    rt_call(c, fn_tbegin);
+                }
+                if (g_vjoy_active && fn_tmove) {
+                    int32_t ids[1] = { 1 };
+                    float xs[1] = { tx };
+                    float ys[1] = { ty };
+                    g_vjoy_last_x = tx;
+                    g_vjoy_last_y = ty;
+                    c->x[0] = rt_jni_env; c->x[1] = 0;
+                    c->x[2] = rt_jni_new_array("[I", ids, sizeof(int32_t), 1);
+                    c->x[3] = rt_jni_new_array("[F", xs, sizeof(float), 1);
+                    c->x[4] = rt_jni_new_array("[F", ys, sizeof(float), 1);
+                    c->x[30] = 0;
+                    rt_call(c, fn_tmove);
+                }
+            } else if (g_vjoy_active && fn_tend) {
+                g_vjoy_active = 0;
+                c->x[0] = rt_jni_env; c->x[1] = 0; c->x[2] = 1;
+                c->v[0].f[0] = g_vjoy_last_x; c->v[1].f[0] = g_vjoy_last_y; c->x[30] = 0;
+                rt_call(c, fn_tend);
+            }
+        }
 
         if (saoub_pending_auth_ok > 0) {
             saoub_pending_auth_ok--;

@@ -193,6 +193,7 @@ struct SaoubLauncher {
     pause_flag: Arc<AtomicBool>,
     hero_tex: Option<egui::TextureHandle>,
     banner_tex: Option<egui::TextureHandle>,
+    app_icon_tex: Option<egui::TextureHandle>,
     video_player: Option<Mp4Player>,
     video_tex: Option<egui::TextureHandle>,
     video_last_seq: u64,
@@ -332,6 +333,7 @@ impl SaoubLauncher {
 
         let hero_tex = load_texture_bytes(&cc.egui_ctx, "hero", include_bytes!("../assets/bg_hero.jpg"));
         let banner_tex = load_texture_bytes(&cc.egui_ctx, "banner", include_bytes!("../assets/bg_banner.png"));
+        let app_icon_tex = load_texture_bytes(&cc.egui_ctx, "app_icon", include_bytes!("../assets/icon.png"));
 
         // Start hardware MP4 live background video player (Windows Media Foundation)
         let video_path = cfg
@@ -382,6 +384,7 @@ impl SaoubLauncher {
             pause_flag: Arc::new(AtomicBool::new(false)),
             hero_tex,
             banner_tex,
+            app_icon_tex,
             video_player,
             video_tex: None,
             video_last_seq: 0,
@@ -1202,8 +1205,20 @@ impl eframe::App for SaoubLauncher {
                     Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(44, 229, 212, 42)),
                 );
 
-                // Animated SAO Alicization Diamond Emblem at top of sidebar
-                draw_sao_emblem(&painter, Pos2::new(side_rect.center().x, 34.0), t);
+                // Official SAOUB:FORGE app icon at top of sidebar
+                let logo_r = Rect::from_center_size(Pos2::new(side_rect.center().x, 34.0), Vec2::splat(38.0));
+                if let Some(itex) = &self.app_icon_tex {
+                    egui::Image::new(itex)
+                        .rounding(Rounding::same(9.0))
+                        .paint_at(ui, logo_r);
+                    painter.rect_stroke(
+                        logo_r,
+                        Rounding::same(9.0),
+                        Stroke::new(1.1_f32, Color32::from_rgba_unmultiplied(44, 229, 212, 130)),
+                    );
+                } else {
+                    draw_sao_emblem(&painter, Pos2::new(side_rect.center().x, 34.0), t);
+                }
 
                 // Sidebar bottom crisp vector icon buttons
                 let dc_rect = Rect::from_center_size(Pos2::new(side_rect.center().x, rect.bottom() - 116.0), Vec2::splat(34.0));
@@ -1903,14 +1918,28 @@ impl eframe::App for SaoubLauncher {
     }
 }
 
+fn load_window_icon() -> Option<egui::IconData> {
+    let img = image::load_from_memory(include_bytes!("../assets/icon.png")).ok()?.into_rgba8();
+    let (width, height) = img.dimensions();
+    Some(egui::IconData {
+        rgba: img.into_raw(),
+        width,
+        height,
+    })
+}
+
 fn main() -> eframe::Result<()> {
+    let mut vp = egui::ViewportBuilder::default()
+        .with_inner_size([1152.0, 648.0])
+        .with_decorations(false)
+        .with_transparent(true)
+        .with_resizable(false)
+        .with_title("SAOUB:FORGE — Native PC Launcher");
+    if let Some(icon) = load_window_icon() {
+        vp = vp.with_icon(std::sync::Arc::new(icon));
+    }
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1152.0, 648.0])
-            .with_decorations(false)
-            .with_transparent(true)
-            .with_resizable(false)
-            .with_title("SAOUB:FORGE — Native PC Launcher"),
+        viewport: vp,
         ..Default::default()
     };
     eframe::run_native(

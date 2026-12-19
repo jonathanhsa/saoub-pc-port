@@ -9,6 +9,7 @@ import net.wrightflyer.toybox.OfflineConnection;
 import org.cocos2dx.lib.Cocos2dxHelper;
 
 public class ForgeBridgeServer {
+    private static final Object API_LOCK = new Object();
     public static void main(String[] args) throws Exception {
         Thread.setDefaultUncaughtExceptionHandler((th, ex) -> {
             System.err.println("[bridge-uncaught " + th.getName() + "] " + ex);
@@ -20,6 +21,7 @@ public class ForgeBridgeServer {
         File apkFile = new File(System.getProperty("forge.apk",
             "C:\\Users\\CRUX1AL\\Downloads\\Apps\\SAOUB-FORGE-1.9.62.apk"));
         File contentsDir = new File(dataRoot, "files\\contents");
+        sBridgeLog = new File(dataRoot, "files\\forge-logs\\bridge.log");
 
         Activity act = new Activity(dataRoot, apkFile);
         Cocos2dxHelper.setActivity(act);
@@ -228,25 +230,40 @@ public class ForgeBridgeServer {
                 // 2. Forward all game API / maintenance / keyword requests to official FORGE OfflineConnection!
                 byte[] reqBody = ex.getRequestBody().readAllBytes();
                 URL targetUrl = new URL("https://api.saoab-ap.wfs.games" + fullPath);
-                HttpURLConnection conn = (HttpURLConnection) OfflineConnection.open(targetUrl);
-                if ("POST".equalsIgnoreCase(method) || reqBody.length > 0) {
-                    conn.setDoOutput(true);
-                    try (OutputStream os = conn.getOutputStream()) {
-                        os.write(reqBody);
+                int code;
+                byte[] respBody;
+                String ct;
+                String opId;
+                synchronized (API_LOCK) {
+                    HttpURLConnection conn = (HttpURLConnection) OfflineConnection.open(targetUrl);
+                    if ("POST".equalsIgnoreCase(method) || reqBody.length > 0) {
+                        conn.setDoOutput(true);
+                        try (OutputStream os = conn.getOutputStream()) {
+                            os.write(reqBody);
+                        }
                     }
+                    code = conn.getResponseCode();
+                    InputStream is = (code >= 400 && conn.getErrorStream() != null)
+                        ? conn.getErrorStream() : conn.getInputStream();
+                    respBody = (is != null) ? is.readAllBytes() : new byte[0];
+                    ct = conn.getContentType();
+                    opId = conn.getHeaderField("X-Operation-Id");
                 }
-                int code = conn.getResponseCode();
-                InputStream is = (code >= 400 && conn.getErrorStream() != null)
-                    ? conn.getErrorStream() : conn.getInputStream();
-                byte[] respBody = (is != null) ? is.readAllBytes() : new byte[0];
-
-                String ct = conn.getContentType();
                 if (ct == null || ct.isEmpty()) ct = "application/json";
                 ex.getResponseHeaders().set("Content-Type", ct);
-                String opId = conn.getHeaderField("X-Operation-Id");
                 if (opId != null) ex.getResponseHeaders().set("X-Operation-Id", opId);
 
-                System.out.println("[forge-bridge] " + method + " " + rawPath + " -> " + code + " (" + respBody.length + " bytes)");
+                String line = "[forge-bridge] " + method + " " + rawPath + " -> " + code + " (" + respBody.length + " bytes)";
+                System.out.println(line);
+                if (code >= 400 || respBody.length <= 64) {
+                    String preview = new String(respBody, java.nio.charset.StandardCharsets.UTF_8)
+                        .replace('\r', ' ').replace('\n', ' ');
+                    if (preview.length() > 200) preview = preview.substring(0, 200);
+                    appendBridgeLog(line + " body=" + preview +
+                        (rawPath.equals("/api/user/push") && reqBody.length <= 65536
+                            ? " req=" + new String(reqBody, java.nio.charset.StandardCharsets.UTF_8)
+                            : ""));
+                }
                 ex.sendResponseHeaders(code > 0 ? code : 200, respBody.length);
                 try (OutputStream os = ex.getResponseBody()) {
                     os.write(respBody);
@@ -254,6 +271,7 @@ public class ForgeBridgeServer {
             } catch (Throwable t) {
                 System.err.println("[forge-bridge] ERROR on " + rawPath + ": " + t);
                 t.printStackTrace(System.err);
+                appendBridgeLog("[forge-bridge] ERROR on " + rawPath + ": " + t);
                 byte[] err = ("{\"code\":500,\"error\":\"" + t.getClass().getSimpleName() + "\"}").getBytes();
                 ex.getResponseHeaders().set("Content-Type", "application/json");
                 ex.sendResponseHeaders(500, err.length);
@@ -267,6 +285,19 @@ public class ForgeBridgeServer {
         System.out.println("=== FORGE Bridge Server listening on http://127.0.0.1:" + port + " ===");
         System.out.println("    DataRoot: " + dataRoot.getAbsolutePath());
         System.out.println("    APK:      " + apkFile.getAbsolutePath());
+    }
+
+    private static File sBridgeLog = null;
+
+    private static synchronized void appendBridgeLog(String msg) {
+        try {
+            File f = (sBridgeLog != null) ? sBridgeLog : new File("build/bridge.log");
+            File p = f.getParentFile();
+            if (p != null) p.mkdirs();
+            try (FileWriter fw = new FileWriter(f, true)) {
+                fw.write(new Date() + " " + msg + "\n");
+            }
+        } catch (Throwable ignored) {}
     }
 
     private static String cleanTsv(String s) {

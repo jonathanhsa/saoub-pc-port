@@ -304,7 +304,8 @@ static LRESULT CALLBACK saoub_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
                 SetWindowTextA(hwnd, "SAOUB:FORGE");
                 return 0;
             }
-            g_running = 0; PostQuitMessage(0); return 0;
+            /* Do NOT exit the game on ESC (use X button or Alt+F4 to close). */
+            return 0;
         }
         if (!g_eb_active) {
             vjoy_set_key(wp, 1);

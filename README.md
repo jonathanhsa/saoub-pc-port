@@ -19,7 +19,7 @@
 
 <br/>
 
-[Features](#-features) • [Upscaling](#-cross-gpu-upscaling) • [Architecture](#-architecture) • [Build Guide](#-build-guide) • [Project Layout](#-project-layout) • [Discord](https://discord.gg/ckkPY3qcTM) • [Disclaimer](#-disclaimer)
+[Quick Start](#-quick-start-for-players) • [Features](#-features) • [Upscaling](#-cross-gpu-upscaling) • [Architecture](#-architecture) • [Build Guide](#-build-guide) • [Discord](https://discord.gg/ckkPY3qcTM) • [Disclaimer](#-disclaimer)
 
 </div>
 
@@ -27,6 +27,49 @@
 
 > [!IMPORTANT]
 > **Source Code & Tooling Only:** This repository does **not** include game APKs, proprietary binaries, game data, or copyrighted media assets. You must supply your own **SAOUB:FORGE** APK (`lib/arm64-v8a/libapp.so`) to build and run locally.
+
+---
+
+## 🚀 Quick Start (For Players)
+
+Follow these 5 steps to play **SAOUB:FORGE** on Windows 10/11 (x64):
+
+### Step 1 — Download the Portable Runtime Pack (~10 MB)
+- Go to **[Releases v1.0.0](https://github.com/jonathanhsa/saoub-pc-port/releases/tag/v1.0.0)**
+- Download **`SAOUB-PC-Launcher-v1.0.0.zip`**
+- Extract it to a folder such as `C:\Games\SAOUB-PC\`
+
+> Included: `SAOUB-Launcher.exe`, ANGLE Direct3D 11 DLLs (`libEGL.dll`, `libGLESv2.dll`, `d3dcompiler_47.dll`), `libwinpthread-1.dll`, `ForgeBridgeServer` classes, `gson.jar`, `org-json.jar`, `build.py`, and `Run-SAOUB.bat`.
+
+### Step 2 — Get Your Own SAOUB:FORGE APK
+- Download **`SAOUB-FORGE-1.9.62.apk`** from **[reforgeproject.online/download](https://reforgeproject.online/download/)**
+- Open the APK as a ZIP archive and extract:
+  - `lib/arm64-v8a/libapp.so` → `C:\Games\SAOUB-PC\apk_lib\libapp.so`
+
+### Step 3 — One-Time Local Setup (`_toolchain/`)
+Place portable toolchains inside `C:\Games\SAOUB-PC\_toolchain\`:
+- **`python`** + **`llvm-mingw`** → build `build\saoub.exe` from your APK:
+  ```powershell
+  cd C:\Games\SAOUB-PC
+  python build.py
+  ```
+- **`jdk`** (Temurin JDK 21) + **`dex2jar`** → convert `classes.dex` and `classes2.dex` from your APK into:
+  - `C:\Games\SAOUB-PC\build\backend\classes1.jar`
+  - `C:\Games\SAOUB-PC\build\backend\forge_backend.jar`
+
+### Step 4 — Download Game Data (~4.5 GB)
+- Launch **`SAOUB-Launcher.exe`**
+- Click **`DOWNLOAD`** — the launcher automatically fetches and extracts the game data directly from `dl.reforgeproject.online` (pause/resume supported)
+
+### Step 5 — Recommended Sharp Visual Settings & Play!
+- Open **Settings → Graphics & Upscaling**:
+  - **Display Mode:** `BORDERLESS`
+  - **Upscaling Technology:** `ANIME4K` *(or `FSR 1.0`)*
+  - **Render Scale:** `150%` *(use `100%` for weaker GPUs)*
+  - **Anisotropic Sharp Textures:** `ON`
+- Click **`SAVE & APPLY`**, then hit **`START GAME`**!
+
+*(Optional)* Place any looping `.mp4` video named **`bg.mp4`** beside `SAOUB-Launcher.exe` (or pick one via the menu) for a live animated launcher background. Need help? **[Join our Discord](https://discord.gg/ckkPY3qcTM)**!
 
 ---
 

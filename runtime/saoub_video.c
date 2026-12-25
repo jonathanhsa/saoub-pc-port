@@ -204,9 +204,12 @@ static DWORD WINAPI vid_decode_thread(LPVOID param) {
     HRESULT hr = MFCreateSourceReaderFromURL(wpath, attrs, &reader);
     if (attrs) IMFAttributes_Release(attrs);
 
-    if (FAILED(hr) || !reader) {
-        fprintf(stderr, "[video] MF failed to open '%s' (hr=0x%08lx) -> fallback\n", v->path, (unsigned long)hr);
-        v->fallback_frames = 16;
+    if (FAILED(hr) || !reader || v->stop_req) {
+        if (reader) IMFSourceReader_Release(reader);
+        if (!v->stop_req) {
+            fprintf(stderr, "[video] MF failed to open '%s' (hr=0x%08lx) -> fallback\n", v->path, (unsigned long)hr);
+            v->fallback_frames = 16;
+        }
         CoUninitialize();
         return 0;
     }
@@ -333,7 +336,7 @@ static void stop_vid_slot(VidSlot *v) {
     v->fallback_frames = 0;
 #ifdef _WIN32
     if (v->thread) {
-        WaitForSingleObject(v->thread, 500);
+        WaitForSingleObject(v->thread, 4000);
         CloseHandle(v->thread);
         v->thread = NULL;
     }

@@ -1642,7 +1642,7 @@ static LONG WINAPI crash_veh(EXCEPTION_POINTERS *ep) {
     }
     const char *w = code == EXCEPTION_ACCESS_VIOLATION ? "access violation" : code == EXCEPTION_ILLEGAL_INSTRUCTION ? "illegal instruction" :
                     code == EXCEPTION_INT_DIVIDE_BY_ZERO ? "integer divide by zero" : code == EXCEPTION_STACK_OVERFLOW ? "stack overflow" :
-                    code == EXCEPTION_IN_PAGE_ERROR ? "in-page error" : NULL;
+                    code == EXCEPTION_IN_PAGE_ERROR ? "in-page error" : code == 0xC0000374u ? "heap corruption" : NULL;
     if (!w) return EXCEPTION_CONTINUE_SEARCH;          /* C++/debug exceptions etc. are not ours */
     /* A fault inside a resolved anti-tamper function of libzgslppm.so: abort that call and hand the engine 0, the
      * same outcome the protector's own exit() gets (defeating the mod's tamper checks is sanctioned here). Only

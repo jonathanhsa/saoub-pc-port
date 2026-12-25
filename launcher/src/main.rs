@@ -12,6 +12,7 @@ use eframe::egui::{
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{
@@ -855,6 +856,19 @@ impl SaoubLauncher {
         }
     }
 
+    fn extract_version_from_apk_name(apk_path: &str) -> Option<String> {
+        let stem = Path::new(apk_path).file_stem()?.to_string_lossy();
+        // Match trailing semantic version like "2.0.26" in "SAOUB-FORGE-2.0.26"
+        for token in stem.split(|c: char| c == '-' || c == '_' || c == ' ') {
+            let t = token.trim_start_matches(['v', 'V']);
+            let parts: Vec<&str> = t.split('.').collect();
+            if parts.len() >= 2 && parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())) {
+                return Some(t.to_string());
+            }
+        }
+        None
+    }
+
     fn update_with_new_apk(&mut self, ctx: &egui::Context) {
         if let Some(apk) = rfd::FileDialog::new()
             .set_title("Select New SAOUB-FORGE APK")
@@ -862,7 +876,11 @@ impl SaoubLauncher {
             .pick_file()
         {
             let apk_str = apk.to_string_lossy().to_string();
+            let new_ver = Self::extract_version_from_apk_name(&apk_str);
             self.cfg.apk_path = apk_str.clone();
+            if let Some(ref v) = new_ver {
+                self.cfg.installed_version = v.clone();
+            }
             self.save_config();
 
             let shared = Arc::clone(&self.shared);
@@ -873,9 +891,20 @@ impl SaoubLauncher {
                 {
                     let mut st = shared.lock().unwrap();
                     st.phase = DownloadPhase::RebuildingApk;
-                    st.status_line = "Extracting libapp.so from new APK...".to_string();
+                    st.status_line = "Extracting native libs & FORGE backend from new APK...".to_string();
                 }
                 ctx.request_repaint();
+
+                // Stop any old ForgeBridgeServer so backend JARs can be replaced cleanly
+                let _ = Command::new("taskkill")
+                    .args(["/F", "/IM", "javaw.exe"])
+                    .creation_flags(0x08000000)
+                    .status();
+
+                let bdir = root.join("build").join("backend");
+                let _ = fs::create_dir_all(&bdir);
+                let mut extracted_dex2 = false;
+                let mut extracted_dex1 = false;
 
                 if let Ok(f) = File::open(&apk_str) {
                     if let Ok(mut z) = zip::ZipArchive::new(f) {
@@ -890,10 +919,63 @@ impl SaoubLauncher {
                                             let _ = std::io::copy(&mut entry, &mut out);
                                         }
                                     }
+                                } else if name == "classes2.dex" {
+                                    if let Ok(mut out) = File::create(bdir.join("classes2.dex")) {
+                                        if std::io::copy(&mut entry, &mut out).is_ok() {
+                                            extracted_dex2 = true;
+                                        }
+                                    }
+                                } else if name == "classes.dex" {
+                                    if let Ok(mut out) = File::create(bdir.join("classes.dex")) {
+                                        if std::io::copy(&mut entry, &mut out).is_ok() {
+                                            extracted_dex1 = true;
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
+                }
+
+                // Rebuild forge_backend.jar & classes1.jar from the new APK's DEX files
+                let d2j = root.join("_toolchain").join("dex2jar").join("dex-tools-v2.4").join("d2j-dex2jar.bat");
+                if d2j.exists() && (extracted_dex2 || extracted_dex1) {
+                    {
+                        let mut st = shared.lock().unwrap();
+                        st.status_line = "Updating FORGE offline backend (dex2jar)...".to_string();
+                    }
+                    ctx.request_repaint();
+
+                    let mut java_home = None;
+                    if let Ok(entries) = fs::read_dir(root.join("_toolchain").join("jdk")) {
+                        for e in entries.flatten() {
+                            if e.path().join("bin").join("java.exe").exists() {
+                                java_home = Some(e.path());
+                                break;
+                            }
+                        }
+                    }
+                    let run_d2j = |dex_name: &str, jar_name: &str| {
+                        let mut cmd = Command::new("cmd");
+                        cmd.args([
+                            "/C",
+                            &format!(
+                                "\"{}\" --force -o \"{}\" \"{}\"",
+                                d2j.display(),
+                                bdir.join(jar_name).display(),
+                                bdir.join(dex_name).display()
+                            ),
+                        ])
+                        .creation_flags(0x08000000);
+                        if let Some(ref jh) = java_home {
+                            cmd.env("JAVA_HOME", jh);
+                            let old_path = std::env::var("PATH").unwrap_or_default();
+                            cmd.env("PATH", format!("{};{}", jh.join("bin").display(), old_path));
+                        }
+                        let _ = cmd.status();
+                    };
+                    if extracted_dex2 { run_d2j("classes2.dex", "forge_backend.jar"); }
+                    if extracted_dex1 { run_d2j("classes.dex", "classes1.jar"); }
                 }
 
                 {
@@ -910,7 +992,11 @@ impl SaoubLauncher {
                 match res {
                     Ok(s) if s.success() => {
                         st.phase = DownloadPhase::Ready;
-                        st.status_line = "APK updated & rebuilt!".to_string();
+                        if let Some(ref v) = new_ver {
+                            st.status_line = format!("Updated to FORGE v{} & rebuilt!", v);
+                        } else {
+                            st.status_line = "APK updated & rebuilt!".to_string();
+                        }
                     }
                     _ => {
                         st.phase = DownloadPhase::Error("Rebuild failed — check build.py".to_string());

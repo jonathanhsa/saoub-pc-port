@@ -415,7 +415,10 @@ void saoub_video_set_fullscreen(int id, int fs) {
 
 void saoub_video_set_visible(int id, int vis) {
     VidSlot *v = find_vid(id);
-    if (v) v->visible = vis ? 1 : 0;
+    if (v) {
+        v->visible = vis ? 1 : 0;
+        fprintf(stderr, "[video] setVideoVisible(id=%d, vis=%d)\n", id, v->visible);
+    }
 }
 
 void saoub_video_start(int id) {
@@ -447,12 +450,18 @@ void saoub_video_pause(int id) {
 
 void saoub_video_stop(int id) {
     VidSlot *v = find_vid(id);
-    if (v) stop_vid_slot(v);
+    if (v) {
+        fprintf(stderr, "[video] stopVideo(id=%d)\n", id);
+        v->frame_seq = 0;
+        stop_vid_slot(v);
+    }
 }
 
 void saoub_video_remove(int id) {
     VidSlot *v = find_vid(id);
     if (!v) return;
+    fprintf(stderr, "[video] removeVideoWidget(id=%d)\n", id);
+    v->frame_seq = 0;
     stop_vid_slot(v);
     if (v->is_temp_file && v->path[0]) remove(v->path);
     free(v->frame_buf);
@@ -489,6 +498,8 @@ typedef void (*p_glVertexAttribPointer)(GLuint, GLint, GLenum, GLboolean, GLsize
 typedef void (*p_glDrawArrays)(GLenum, GLint, GLsizei);
 typedef void (*p_glDisable)(GLenum);
 typedef void (*p_glEnable)(GLenum);
+typedef void (*p_glBlendFunc)(GLenum, GLenum);
+typedef void (*p_glBlendFuncSeparate)(GLenum, GLenum, GLenum, GLenum);
 typedef GLboolean (*p_glIsEnabled)(GLenum);
 typedef void (*p_glGetIntegerv)(GLenum, GLint *);
 typedef void (*p_glViewport)(GLint, GLint, GLsizei, GLsizei);
@@ -526,6 +537,8 @@ static struct {
     p_glDrawArrays DrawArrays;
     p_glDisable Disable;
     p_glEnable Enable;
+    p_glBlendFunc BlendFunc;
+    p_glBlendFuncSeparate BlendFuncSeparate;
     p_glIsEnabled IsEnabled;
     p_glGetIntegerv GetIntegerv;
     p_glViewport Viewport;
@@ -543,7 +556,7 @@ static void vid_gl_init(void) {
     LP(GetAttribLocation); LP(GetUniformLocation); LP(Uniform1i);
     LP(GenBuffers); LP(BindBuffer); LP(BufferData);
     LP(EnableVertexAttribArray); LP(DisableVertexAttribArray); LP(VertexAttribPointer);
-    LP(DrawArrays); LP(Disable); LP(Enable); LP(IsEnabled); LP(GetIntegerv); LP(Viewport); LP(PixelStorei); LP(BindFramebuffer);
+    LP(DrawArrays); LP(Disable); LP(Enable); LP(BlendFunc); LP(BlendFuncSeparate); LP(IsEnabled); LP(GetIntegerv); LP(Viewport); LP(PixelStorei); LP(BindFramebuffer);
 #undef LP
     if (!g_gl.CreateProgram || !g_gl.GenTextures || !g_gl.DrawArrays) return;
 
@@ -586,13 +599,19 @@ static void vid_gl_init(void) {
 void saoub_video_render_overlay(int win_w, int win_h) {
     if (g_active_vid_id <= 0) return;
     VidSlot *v = find_vid(g_active_vid_id);
-    if (!v || !v->playing || !v->visible || v->frame_seq == 0) return;
+    /* Hold last decoded frame after COMPLETED until stopVideo / removeVideoWidget / setVideoVisible(false) */
+    if (!v || !v->used || !v->visible || v->frame_seq == 0) return;
+    extern float saoub_gl_last_clear_alpha(void);
+    int use_underlay = (v->is_to_back && saoub_gl_last_clear_alpha() < 0.5f && g_gl.BlendFunc != NULL);
+    /* If not underlay and playback finished, don't block Cocos2d-x UI */
+    if (!v->playing && !use_underlay) return;
 
     vid_gl_init();
     if (!g_gl.prog || !g_gl.tex) return;
 
     /* Save GL state */
     GLint prev_prog = 0, prev_act = 0, prev_tex = 0, prev_vbo = 0, prev_vp[4] = {0,0,0,0}, prev_fbo = 0;
+    GLint prev_srgb = 1, prev_drgb = 0x0303, prev_sa = 1, prev_da = 0x0303;
     GLboolean was_blend = g_gl.IsEnabled(GL_BLEND);
     GLboolean was_depth = g_gl.IsEnabled(GL_DEPTH_TEST);
     GLboolean was_scis  = g_gl.IsEnabled(GL_SCISSOR_TEST);
@@ -603,6 +622,10 @@ void saoub_video_render_overlay(int win_w, int win_h) {
     g_gl.GetIntegerv(GL_ARRAY_BUFFER_BINDING, &prev_vbo);
     g_gl.GetIntegerv(GL_VIEWPORT, prev_vp);
     g_gl.GetIntegerv(GL_FRAMEBUFFER_BINDING, &prev_fbo);
+    g_gl.GetIntegerv(0x80C9, &prev_srgb);
+    g_gl.GetIntegerv(0x80C8, &prev_drgb);
+    g_gl.GetIntegerv(0x80CB, &prev_sa);
+    g_gl.GetIntegerv(0x80CA, &prev_da);
     if (g_gl.BindFramebuffer && prev_fbo != 0)
         g_gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
 
@@ -631,7 +654,13 @@ void saoub_video_render_overlay(int win_w, int win_h) {
     LeaveCriticalSection(&v->cs);
 #endif
 
-    g_gl.Disable(GL_BLEND);
+    if (use_underlay) {
+        g_gl.Enable(GL_BLEND);
+        /* Underlay behind transparent Cocos2d-x UI: dst * dst.a + src * (1 - dst.a) */
+        g_gl.BlendFunc(0x0305 /* GL_ONE_MINUS_DST_ALPHA */, 0x0304 /* GL_DST_ALPHA */);
+    } else {
+        g_gl.Disable(GL_BLEND);
+    }
     g_gl.Disable(GL_DEPTH_TEST);
     g_gl.Disable(GL_SCISSOR_TEST);
     g_gl.Disable(GL_CULL_FACE);
@@ -666,6 +695,8 @@ void saoub_video_render_overlay(int win_w, int win_h) {
     g_gl.DisableVertexAttribArray((GLuint)g_gl.a_uv);
 
     /* Restore GL state */
+    if (g_gl.BlendFuncSeparate)
+        g_gl.BlendFuncSeparate((GLenum)prev_srgb, (GLenum)prev_drgb, (GLenum)prev_sa, (GLenum)prev_da);
     if (g_gl.BindFramebuffer && prev_fbo != 0)
         g_gl.BindFramebuffer(GL_FRAMEBUFFER, (GLuint)prev_fbo);
     g_gl.UseProgram((GLuint)prev_prog);

@@ -1045,6 +1045,7 @@ static struct {
     void (__stdcall *Enable)(GLenum);
     void (__stdcall *Disable)(GLenum);
     void (__stdcall *BlendFunc)(GLenum, GLenum);
+    void (__stdcall *BlendFuncSeparate)(GLenum, GLenum, GLenum, GLenum);
     void (__stdcall *GetIntegerv)(GLenum, GLint *);
     GLboolean (__stdcall *IsEnabled)(GLenum);
     void (__stdcall *PixelStorei)(GLenum, GLint);
@@ -1073,7 +1074,7 @@ static int osd_init_gl(void) {
     LOAD(GetAttribLocation); LOAD(GetUniformLocation); LOAD(GenBuffers); LOAD(BindBuffer);
     LOAD(BufferData); LOAD(EnableVertexAttribArray); LOAD(DisableVertexAttribArray);
     LOAD(VertexAttribPointer); LOAD(Uniform1i); LOAD(DrawArrays); LOAD(Viewport);
-    LOAD(Enable); LOAD(Disable); LOAD(BlendFunc); LOAD(GetIntegerv); LOAD(IsEnabled);
+    LOAD(Enable); LOAD(Disable); LOAD(BlendFunc); LOAD(BlendFuncSeparate); LOAD(GetIntegerv); LOAD(IsEnabled);
     LOAD(PixelStorei); LOAD(BindFramebuffer); LOAD(GetString);
 #undef LOAD
     if (!g_gl.CreateProgram || !g_gl.TexImage2D || !g_gl.DrawArrays) {
@@ -1132,6 +1133,7 @@ void saoub_osd_render(int win_w, int win_h) {
     if (!osd_init_gl()) return;
 
     GLint prev_prog = 0, prev_act = 0, prev_tex = 0, prev_vbo = 0, prev_vp[4] = {0}, prev_unpack = 4, prev_fbo = 0;
+    GLint prev_srgb = 1, prev_drgb = 0x0303, prev_sa = 1, prev_da = 0x0303;
     GLboolean prev_blend = g_gl.IsEnabled(GL_BLEND);
     GLboolean prev_depth = g_gl.IsEnabled(GL_DEPTH_TEST);
     GLboolean prev_sciss = g_gl.IsEnabled(GL_SCISSOR_TEST);
@@ -1143,7 +1145,13 @@ void saoub_osd_render(int win_w, int win_h) {
     g_gl.GetIntegerv(GL_VIEWPORT, prev_vp);
     g_gl.GetIntegerv(GL_UNPACK_ALIGNMENT, &prev_unpack);
     g_gl.GetIntegerv(GL_FRAMEBUFFER_BINDING, &prev_fbo);
+    g_gl.GetIntegerv(0x80C9, &prev_srgb);
+    g_gl.GetIntegerv(0x80C8, &prev_drgb);
+    g_gl.GetIntegerv(0x80CB, &prev_sa);
+    g_gl.GetIntegerv(0x80CA, &prev_da);
 
+    if (g_gl.BlendFuncSeparate)
+        g_gl.BlendFuncSeparate((GLenum)prev_srgb, (GLenum)prev_drgb, (GLenum)prev_sa, (GLenum)prev_da);
     if (g_gl.BindFramebuffer && prev_fbo != 0)
         g_gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
 
@@ -1182,6 +1190,8 @@ void saoub_osd_render(int win_w, int win_h) {
     g_gl.DisableVertexAttribArray((GLuint)g_gl.a_pos);
     g_gl.DisableVertexAttribArray((GLuint)g_gl.a_uv);
 
+    if (g_gl.BlendFuncSeparate)
+        g_gl.BlendFuncSeparate((GLenum)prev_srgb, (GLenum)prev_drgb, (GLenum)prev_sa, (GLenum)prev_da);
     if (g_gl.BindFramebuffer && prev_fbo != 0)
         g_gl.BindFramebuffer(GL_FRAMEBUFFER, (GLuint)prev_fbo);
     g_gl.Viewport(prev_vp[0], prev_vp[1], prev_vp[2], prev_vp[3]);

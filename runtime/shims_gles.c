@@ -433,23 +433,51 @@ void imp_glBlendFunc(Ctx *c) { GL_PROC(void, glBlendFunc, GLenum, GLenum); if (f
 void imp_glBlendFuncSeparate(Ctx *c) { GL_PROC(void, glBlendFuncSeparate, GLenum, GLenum, GLenum, GLenum); if (fn_glBlendFuncSeparate) fn_glBlendFuncSeparate(U(0), U(1), U(2), U(3)); }
 void imp_glBufferData(Ctx *c) { GL_PROC(void, glBufferData, GLenum, GLsizeiptr, const void *, GLenum); if (fn_glBufferData) fn_glBufferData(U(0), (GLsizeiptr)c->x[1], P(2), U(3)); }
 void imp_glBufferSubData(Ctx *c) { GL_PROC(void, glBufferSubData, GLenum, GLintptr, GLsizeiptr, const void *); if (fn_glBufferSubData) fn_glBufferSubData(U(0), (GLintptr)c->x[1], (GLsizeiptr)c->x[2], P(3)); }
-void imp_glCheckFramebufferStatus(Ctx *c) { GL_PROC(GLenum, glCheckFramebufferStatus, GLenum); c->x[0] = fn_glCheckFramebufferStatus ? fn_glCheckFramebufferStatus(U(0)) : 0x8CD5; }
+void imp_glCheckFramebufferStatus(Ctx *c) {
+    GL_PROC(GLenum, glCheckFramebufferStatus, GLenum);
+    GLenum st = fn_glCheckFramebufferStatus ? fn_glCheckFramebufferStatus(U(0)) : 0x8CD5;
+    if (st != 0x8CD5) fprintf(stderr, "[gl-ERR] CheckFramebufferStatus(0x%x) = 0x%x\n", U(0), st);
+    c->x[0] = st;
+}
 void imp_glClear(Ctx *c) { GL_PROC(void, glClear, GLbitfield); if (fn_glClear) fn_glClear(U(0)); }
-void imp_glClearColor(Ctx *c) { GL_PROC(void, glClearColor, GLfloat, GLfloat, GLfloat, GLfloat); if (fn_glClearColor) fn_glClearColor(F(0), F(1), F(2), F(3)); }
+static float g_last_clear_alpha = 1.0f;
+float saoub_gl_last_clear_alpha(void) { return g_last_clear_alpha; }
+void imp_glClearColor(Ctx *c) {
+    GL_PROC(void, glClearColor, GLfloat, GLfloat, GLfloat, GLfloat);
+    g_last_clear_alpha = F(3);
+    if (fn_glClearColor) fn_glClearColor(F(0), F(1), F(2), F(3));
+}
 void imp_glClearDepthf(Ctx *c) { GL_PROC(void, glClearDepthf, GLfloat); if (fn_glClearDepthf) fn_glClearDepthf(F(0)); }
 void imp_glClearStencil(Ctx *c) { GL_PROC(void, glClearStencil, GLint); if (fn_glClearStencil) fn_glClearStencil(I(0)); }
 void imp_glColorMask(Ctx *c) { GL_PROC(void, glColorMask, GLboolean, GLboolean, GLboolean, GLboolean); if (fn_glColorMask) fn_glColorMask(B(0), B(1), B(2), B(3)); }
-void imp_glCompileShader(Ctx *c) { GL_PROC(void, glCompileShader, GLuint); if (fn_glCompileShader) fn_glCompileShader(U(0)); }
+void imp_glCompileShader(Ctx *c) {
+    GL_PROC(void, glCompileShader, GLuint);
+    GL_PROC(void, glGetShaderiv, GLuint, GLenum, GLint *);
+    GL_PROC(void, glGetShaderInfoLog, GLuint, GLsizei, GLsizei *, GLchar *);
+    if (fn_glCompileShader) {
+        fn_glCompileShader(U(0));
+        if (fn_glGetShaderiv) {
+            GLint ok = 1;
+            fn_glGetShaderiv(U(0), 0x8B81 /* GL_COMPILE_STATUS */, &ok);
+            if (!ok && fn_glGetShaderInfoLog) {
+                char log[1024] = {0};
+                fn_glGetShaderInfoLog(U(0), sizeof(log) - 1, NULL, log);
+                fprintf(stderr, "[gl-ERR] CompileShader(%u) FAILED: %s\n", U(0), log);
+            }
+        }
+    }
+}
 void imp_glCompressedTexImage2D(Ctx *c) {
     GL_PROC(void, glCompressedTexImage2D, GLenum, GLint, GLenum, GLsizei, GLsizei, GLint, GLsizei, const void *);
     GL_PROC(GLenum, glGetError, void);
     if (fn_glCompressedTexImage2D) {
         fn_glCompressedTexImage2D(U(0), I(1), U(2), I(3), I(4), I(5), I(6), P(7));
+        GLenum err = fn_glGetError ? fn_glGetError() : 0;
         static int nlog = 0;
-        if (nlog < 15) {
-            GLenum err = fn_glGetError ? fn_glGetError() : 0;
-            fprintf(stderr, "[gl] CompressedTexImage2D fmt=0x%x %dx%d sz=%d err=0x%x\n", U(2), I(3), I(4), I(6), err);
-            nlog++;
+        if (err != 0 || nlog < 8) {
+            fprintf(stderr, "[gl%s] CompressedTexImage2D fmt=0x%x %dx%d sz=%d err=0x%x\n",
+                    err ? "-ERR" : "", U(2), I(3), I(4), I(6), err);
+            if (!err) nlog++;
         }
     }
 }
@@ -515,7 +543,23 @@ void imp_glIsBuffer(Ctx *c) { GL_PROC(GLboolean, glIsBuffer, GLuint); c->x[0] = 
 void imp_glIsEnabled(Ctx *c) { GL_PROC(GLboolean, glIsEnabled, GLenum); c->x[0] = fn_glIsEnabled ? fn_glIsEnabled(U(0)) : 0; }
 void imp_glIsRenderbuffer(Ctx *c) { GL_PROC(GLboolean, glIsRenderbuffer, GLuint); c->x[0] = fn_glIsRenderbuffer ? fn_glIsRenderbuffer(U(0)) : 0; }
 void imp_glLineWidth(Ctx *c) { GL_PROC(void, glLineWidth, GLfloat); if (fn_glLineWidth) fn_glLineWidth(F(0)); }
-void imp_glLinkProgram(Ctx *c) { GL_PROC(void, glLinkProgram, GLuint); if (fn_glLinkProgram) fn_glLinkProgram(U(0)); }
+void imp_glLinkProgram(Ctx *c) {
+    GL_PROC(void, glLinkProgram, GLuint);
+    GL_PROC(void, glGetProgramiv, GLuint, GLenum, GLint *);
+    GL_PROC(void, glGetProgramInfoLog, GLuint, GLsizei, GLsizei *, GLchar *);
+    if (fn_glLinkProgram) {
+        fn_glLinkProgram(U(0));
+        if (fn_glGetProgramiv) {
+            GLint ok = 1;
+            fn_glGetProgramiv(U(0), 0x8B82 /* GL_LINK_STATUS */, &ok);
+            if (!ok && fn_glGetProgramInfoLog) {
+                char log[1024] = {0};
+                fn_glGetProgramInfoLog(U(0), sizeof(log) - 1, NULL, log);
+                fprintf(stderr, "[gl-ERR] LinkProgram(%u) FAILED: %s\n", U(0), log);
+            }
+        }
+    }
+}
 void imp_glMapBufferOES(Ctx *c) { GL_PROC(void *, glMapBufferOES, GLenum, GLenum); c->x[0] = (uint64_t)(uintptr_t)(fn_glMapBufferOES ? fn_glMapBufferOES(U(0), U(1)) : NULL); }
 void imp_glPixelStorei(Ctx *c) { GL_PROC(void, glPixelStorei, GLenum, GLint); if (fn_glPixelStorei) fn_glPixelStorei(U(0), I(1)); }
 void imp_glReadPixels(Ctx *c) { GL_PROC(void, glReadPixels, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *); if (fn_glReadPixels) fn_glReadPixels(I(0), I(1), I(2), I(3), U(4), U(5), P(6)); }
@@ -532,12 +576,19 @@ void imp_glTexImage2D(Ctx *c) {
     GL_PROC(void, glTexImage2D, GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *);
     GL_PROC(GLenum, glGetError, void);
     if (fn_glTexImage2D) {
-        fn_glTexImage2D(U(0), I(1), I(2), I(3), I(4), I(5), U(6), U(7), (const void *)(uintptr_t)S(0));
+        const uint8_t *px = (const uint8_t *)(uintptr_t)S(0);
+        fn_glTexImage2D(U(0), I(1), I(2), I(3), I(4), I(5), U(6), U(7), px);
+        GLenum err = fn_glGetError ? fn_glGetError() : 0;
         static int nlog = 0;
-        if (nlog < 15) {
-            GLenum err = fn_glGetError ? fn_glGetError() : 0;
-            fprintf(stderr, "[gl] TexImage2D intfmt=0x%x %dx%d fmt=0x%x type=0x%x ptr=%p err=0x%x\n", I(2), I(3), I(4), U(6), U(7), (void *)(uintptr_t)S(0), err);
-            nlog++;
+        if (err != 0 || nlog < 8 || (I(3) == 2340 && I(4) == 1440)) {
+            unsigned sum = 0;
+            if (px && I(3) > 0 && I(4) > 0) {
+                int step = (I(3) * I(4)) / 64; if (step < 1) step = 1;
+                for (int k = 0; k < 64; k++) sum += px[k * step * 3];
+            }
+            fprintf(stderr, "[gl%s] TexImage2D intfmt=0x%x %dx%d fmt=0x%x type=0x%x ptr=%p sampleSum=%u err=0x%x\n",
+                    err ? "-ERR" : "", I(2), I(3), I(4), U(6), U(7), (const void *)px, sum, err);
+            if (!err) nlog++;
         }
     }
 }

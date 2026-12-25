@@ -75,13 +75,73 @@ def main():
     # Step 1 & 2: Disassemble + Translate
     ft = os.path.join(gen, 'functable.c')
     if not args.skip_translate:
+        import struct
+        # Detect FORGE code caves in the gap between .plt and .text (e.g. 0xc5c630..0xc5d000 in 2.0.26+)
+        cave_lo = cave_hi = 0
+        cave_entries = set()
+        with open(args.game, 'rb') as f:
+            elf_bytes = bytearray(f.read())
+        e_shoff = struct.unpack_from('<Q', elf_bytes, 40)[0]
+        e_shentsize, e_shnum, e_shstrndx = struct.unpack_from('<HHH', elf_bytes, 58)
+        shstr_off = struct.unpack_from('<Q', elf_bytes, e_shoff + e_shstrndx * e_shentsize + 24)[0]
+        shstr_sz  = struct.unpack_from('<Q', elf_bytes, e_shoff + e_shstrndx * e_shentsize + 32)[0]
+        shstr = bytes(elf_bytes[shstr_off:shstr_off + shstr_sz])
+        sec_plt = sec_text = None
+        for i in range(e_shnum):
+            o = e_shoff + i * e_shentsize
+            no = struct.unpack_from('<I', elf_bytes, o)[0]
+            nm = shstr[no:shstr.index(0, no)].decode('latin1')
+            if nm == '.plt':
+                sec_plt = (o, struct.unpack_from('<Q', elf_bytes, o + 16)[0], struct.unpack_from('<Q', elf_bytes, o + 32)[0])
+            elif nm == '.text':
+                sec_text = (o, struct.unpack_from('<Q', elf_bytes, o + 16)[0], struct.unpack_from('<Q', elf_bytes, o + 24)[0], struct.unpack_from('<Q', elf_bytes, o + 32)[0])
+        if sec_plt and sec_text:
+            plt_end = (sec_plt[1] + sec_plt[2] + 3) & ~3
+            text_lo, text_off, text_sz = sec_text[1], sec_text[2], sec_text[3]
+            if plt_end < text_lo and (text_lo - plt_end) <= 0x10000 and any(elf_bytes[plt_end:text_lo]):
+                cave_lo, cave_hi = plt_end, text_lo
+                for a in range(text_lo, text_lo + text_sz, 4):
+                    w = struct.unpack_from('<I', elf_bytes, text_off + (a - text_lo))[0]
+                    op = (w >> 26) & 0x3f
+                    if op == 5 or op == 37:  # B or BL
+                        imm = w & 0x3ffffff
+                        if imm & (1 << 25): imm -= (1 << 26)
+                        tgt = a + (imm << 2)
+                        if cave_lo <= tgt < cave_hi:
+                            cave_entries.add(tgt)
+                            if op == 5:  # B into code cave -> code cave branches back to a + 4
+                                cave_entries.add(a + 4)
+
+        need_dis = (not os.path.exists(dis) or os.path.getsize(dis) == 0 or os.path.getmtime(args.game) > os.path.getmtime(dis))
+        if not need_dis and cave_lo:
+            # Verify existing libapp.dis actually includes the .plt..text code-cave gap
+            with open(dis, 'rb') as f:
+                head = f.read(2 * 1024 * 1024)
+            if f'{cave_lo:x}:'.encode() not in head:
+                need_dis = True
+
         t0 = time.time()
-        if not os.path.exists(dis) or os.path.getsize(dis) == 0 or os.path.getmtime(args.game) > os.path.getmtime(dis):
-            print(f'[1/4] Disassembling {args.game}...', flush=True)
+        if need_dis:
+            dis_target = args.game
+            cave_tmp_elf = None
+            if cave_lo and sec_text:
+                delta = sec_text[1] - cave_lo
+                struct.pack_into('<Q', elf_bytes, sec_text[0] + 16, sec_text[1] - delta)
+                struct.pack_into('<Q', elf_bytes, sec_text[0] + 24, sec_text[2] - delta)
+                struct.pack_into('<Q', elf_bytes, sec_text[0] + 32, sec_text[3] + delta)
+                cave_tmp_elf = os.path.join(args.out, 'libapp_with_caves.so')
+                with open(cave_tmp_elf, 'wb') as f:
+                    f.write(elf_bytes)
+                dis_target = cave_tmp_elf
+                print(f'[1/4] Disassembling {args.game} (including FORGE code-cave gap {cave_lo:#x}..{cave_hi:#x}, {len(cave_entries)} entries)...', flush=True)
+            else:
+                print(f'[1/4] Disassembling {args.game}...', flush=True)
             dis_tmp = dis + '.tmp'
             with open(dis_tmp, 'wb') as f:
-                subprocess.check_call([objdump, '-d', '--no-show-raw-insn', args.game], stdout=f)
+                subprocess.check_call([objdump, '-d', '--no-show-raw-insn', dis_target], stdout=f)
             os.replace(dis_tmp, dis)
+            if cave_tmp_elf and os.path.exists(cave_tmp_elf):
+                os.remove(cave_tmp_elf)
             print(f'      Disassembled in {time.time() - t0:.1f}s ({os.path.getsize(dis)/1e6:.1f} MB)', flush=True)
         else:
             print(f'[1/4] Reusing existing disassembly: {dis}', flush=True)
@@ -89,9 +149,20 @@ def main():
         t1 = time.time()
         print('[2/4] Translating ARM64 -> C via arm64rec.py...', flush=True)
         cmd = [sys.executable, os.path.join(HERE, 'tools', 'arm64rec.py'), args.game, dis, gen]
+        merged_entries = set(cave_entries)
         known = os.path.join(HERE, 'known_entries.txt')
         if os.path.exists(known):
-            cmd += ['--known-entries', known]
+            with open(known, 'r') as kf:
+                for line in kf:
+                    s = line.strip().split('#')[0].strip()
+                    if s:
+                        merged_entries.add(int(s, 16))
+        if merged_entries:
+            merged_path = os.path.join(args.out, 'merged_entries.txt')
+            with open(merged_path, 'w') as mf:
+                for a in sorted(merged_entries):
+                    mf.write(f'{a:x}\n')
+            cmd += ['--known-entries', merged_path]
         run(cmd)
         print(f'      Translation finished in {time.time() - t1:.1f}s', flush=True)
 

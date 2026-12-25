@@ -39,7 +39,16 @@ class Elf:
 
     @property
     def text(self):
-        t = self.S['.text']; return t['addr'], t['addr'] + t['size']
+        t = self.S['.text']
+        lo, hi = t['addr'], t['addr'] + t['size']
+        plt = self.S.get('.plt')
+        if plt:
+            plt_end = (plt['addr'] + plt['size'] + 3) & ~3
+            if plt_end < lo and (lo - plt_end) <= 0x10000:
+                gap = self.read(plt_end, lo - plt_end)
+                if gap and any(gap):
+                    lo = plt_end
+        return lo, hi
 
     # ---------------- symbols ----------------
     def dynsyms(self):

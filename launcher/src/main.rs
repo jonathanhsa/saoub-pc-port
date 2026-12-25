@@ -1084,6 +1084,7 @@ impl SaoubLauncher {
             .env("WZM_ROOT", fs_root)
             .env("WZM_JNI_QUIET", "1")
             .env("SAOUB_LOG_FILE", build_dir.join("saoub_last.log"))
+            .env("SAOUB_APP_VERSION", &self.cfg.installed_version)
             .env("SAOUB_WIDTH", w.to_string())
             .env("SAOUB_HEIGHT", h.to_string())
             .env("SAOUB_DISPLAY_MODE", self.cfg.display_mode.to_string())

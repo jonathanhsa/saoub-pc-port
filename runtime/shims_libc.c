@@ -18,7 +18,7 @@ void imp_strcmp(Ctx *c)  { c->x[0] = (uint64_t)(int64_t)strcmp(P(0), P(1)); }
 void imp_strncmp(Ctx *c) { c->x[0] = (uint64_t)(int64_t)strncmp(P(0), P(1), (size_t)A(2)); }
 void imp_strcpy(Ctx *c)  { strcpy(P(0), P(1)); }
 void imp_strchr(Ctx *c)  { c->x[0] = (uint64_t)(uintptr_t)strchr(P(0), (int)A(1)); }
-void imp_abort(Ctx *c)   { (void)c; fprintf(stderr, "[guest] abort()\n"); abort(); }
+void imp_abort(Ctx *c)   { fprintf(stderr, "[guest] abort() lr=%#llx\n", (unsigned long long)(c ? (c->x[30] - rt_img_base) : 0)); rt_report_caller(c, "abort"); fflush(stderr); abort(); }
 /* fortified variants used by Android builds (_FORTIFY_SOURCE) */
 void imp___memcpy_chk(Ctx *c) { memcpy(P(0), P(1), (size_t)A(2)); }
 void imp___memmove_chk(Ctx *c) { memmove(P(0), P(1), (size_t)A(2)); }

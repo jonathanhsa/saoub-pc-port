@@ -479,12 +479,24 @@ static int java_answer(Ctx *c, JObj *obj, JObj *m) {
     else if (!strcmp(n, "getCocos2dxPackageName"))  str = "com.bandainamcoent.saoubf";
     else if (!strcmp(n, "getAssetsPath"))           str = "/data/app/com.bandainamcoent.saoubf/base.apk";
     else if (!strcmp(n, "getCurrentLanguage"))      str = "en";
-    else if (!strcmp(n, "getAppVersionName"))       str = "1.9.62";
-    else if (!strcmp(n, "getAppVersionCode"))       str = "10962";
+    else if (!strcmp(n, "getAppVersionName"))       { const char *v = getenv("SAOUB_APP_VERSION"); str = (v && v[0]) ? v : "2.0.26"; }
+    else if (!strcmp(n, "getAppVersionCode"))       {
+        const char *v = getenv("SAOUB_APP_VERSION");
+        static char vc[32];
+        int maj = 2, min = 0, pat = 26;
+        if (v && v[0]) sscanf(v, "%d.%d.%d", &maj, &min, &pat);
+        snprintf(vc, sizeof vc, "%d", maj * 100000 + min * 1000 + pat);
+        str = vc;
+    }
     else if (!strcmp(n, "getDeviceName"))           str = "SAOUB-PC";
     else if (!strcmp(n, "getOsVersion"))            str = "12";
     else if (!strcmp(n, "getCountryCode"))          str = "US";
-    else if (!strcmp(n, "getUserAgent"))            str = "SAOUB-FORGE-PC/1.9.62";
+    else if (!strcmp(n, "getUserAgent"))            {
+        const char *v = getenv("SAOUB_APP_VERSION");
+        static char ua[64];
+        snprintf(ua, sizeof ua, "SAOUB-FORGE-PC/%s", (v && v[0]) ? v : "2.0.26");
+        str = ua;
+    }
     else if (!strcmp(n, "getLibraryHash"))          str = "saoub-pc-recomp";
     else if (!strcmp(n, "getDPI"))                  { have_j = 1; jv = 320; }
     else if (!strcmp(n, "startNotifier"))           { have_j = 1; jv = 1; }

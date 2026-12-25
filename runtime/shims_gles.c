@@ -150,7 +150,9 @@ int saoub_egl_init(void *hwnd) {
     }
     {
         const char *vs = getenv("SAOUB_VSYNC");
+        const char *fg = getenv("SAOUB_FRAMEGEN");
         int vsync = vs ? atoi(vs) : 1;
+        if (fg && atoi(fg) >= 2) vsync = 0; /* Unblock swap for 2X/3X optical-flow FrameGen */
         if (pSwapInt) pSwapInt(g_dpy, vsync ? 1 : 0);
     }
 
@@ -162,6 +164,10 @@ int saoub_egl_init(void *hwnd) {
             pStr ? (const char *)pStr(0x1F02) : "?");
     saoub_upscale_init(gl_sym);
     return 1;
+}
+
+void saoub_egl_swap_raw(void) {
+    if (p_eglSwapBuffers && g_dpy && g_surf) p_eglSwapBuffers(g_dpy, g_surf);
 }
 
 void saoub_egl_swap(void) {

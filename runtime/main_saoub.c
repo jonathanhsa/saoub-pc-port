@@ -934,14 +934,29 @@ int main(int argc, char **argv) {
             extern void saoub_video_render_overlay(int win_w, int win_h);
             saoub_video_render_overlay(g_render_w, g_render_h);
         }
-        if (g_show_fps) {
-            extern void saoub_osd_render(int win_w, int win_h);
-            saoub_osd_render(g_render_w, g_render_h);
-        }
         if (getenv("SAOUB_DUMP_FRAME") && frames + 1 == atoi(getenv("SAOUB_DUMP_FRAME"))) {
             saoub_dump_bmp("C:\\Users\\CRUX1AL\\Project\\SAOUB PORT\\build\\frame.bmp", g_win_w, g_win_h);
         }
-        saoub_egl_swap();
+        {
+            extern int saoub_framegen_mult(void);
+            extern void saoub_framegen_present_interp(float alpha);
+            extern void saoub_upscale_present(void);
+            extern void saoub_egl_swap_raw(void);
+            extern void saoub_osd_render(int win_w, int win_h);
+            int fg = saoub_framegen_mult();
+            if (fg >= 2 && frames > 0) {
+                double sub_s = (target_frame_s > 0.0) ? (target_frame_s / (double)fg) : 0.0;
+                for (int k = 1; k < fg; k++) {
+                    saoub_framegen_present_interp((float)k / (float)fg);
+                    if (g_show_fps) saoub_osd_render(g_client_w, g_client_h);
+                    saoub_egl_swap_raw();
+                    if (sub_s > 0.002) Sleep((DWORD)(sub_s * 1000.0 * 0.75));
+                }
+            }
+            saoub_upscale_present();
+            if (g_show_fps) saoub_osd_render(g_client_w, g_client_h);
+            saoub_egl_swap_raw();
+        }
         frames++;
         fps_frames++;
 
@@ -963,11 +978,12 @@ int main(int argc, char **argv) {
             QueryPerformanceCounter(&now);
             double el = (double)(now.QuadPart - qpc_fps_t0.QuadPart) / (double)qpc_freq.QuadPart;
             if (el >= 0.5) {
-                extern void saoub_osd_update(double fps, double ms, int rw, int rh, const char *upscaler);
+                extern void saoub_osd_update(double fps, double ms, int rw, int rh, const char *upscaler, int fg_mult);
+                extern int saoub_framegen_mult(void);
                 double fps = (double)fps_frames / el;
                 double ms = 1000.0 / (fps > 0.1 ? fps : 1.0);
                 const char *up = getenv("SAOUB_UPSCALER");
-                saoub_osd_update(fps, ms, g_render_w, g_render_h, up ? up : "OFF");
+                saoub_osd_update(fps, ms, g_render_w, g_render_h, up ? up : "OFF", saoub_framegen_mult());
                 fps_frames = 0;
                 qpc_fps_t0 = now;
             }

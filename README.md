@@ -79,7 +79,8 @@ Place portable toolchains inside `C:\Games\SAOUB-PC\_toolchain\`:
 | :--- | :--- |
 | **Native Performance** | Static **ARM64 → x86-64** recompilation (`saoub.exe`) — no Android emulator overhead, lightweight memory footprint, and `timeBeginPeriod(1)` hybrid frame pacing. |
 | **Display & DPI** | Per-Monitor **DPI Aware V2** (`Windowed`, `Borderless`, and exclusive `Fullscreen`), `720p`–`4K` presets, `75%`–`200%` internal render scale, `30 / 45 / 60 / 120 / Uncapped` FPS limiter, V-Sync, and `Alt+Enter` / `F11` quick toggle. |
-| **Cross-GPU Upscaling** | Built-in **OpenGL ES 2.0/3.0** spatial post-process shaders (`saoub_upscale.c`) working on **NVIDIA, AMD, and Intel** GPUs + 8× anisotropic texture filtering. |
+| **Cross-GPU Upscaling & FrameGen** | Built-in **OpenGL ES 2.0/3.0** spatial post-process shaders (`saoub_upscale.c`) + **Cross-GPU Optical-Flow Frame Generation (`2X / 3X`)** working on **NVIDIA, AMD, and Intel** GPUs + 8× anisotropic texture filtering. |
+| **In-Game Performance OSD** | RivaTuner (RTSS)-style real-time overlay (`saoub_osd.c`, toggle with **`F10`**) showing **GPU model**, **CPU %**, **RAM usage**, **FPS** (with `FG 2X/3X` badge), and **Frame Latency (ms)**. |
 | **Audio Engine** | Real **OpenSL ES → Windows `waveOut`** bridge (`shims_opensles.c`) with a jitter-free **80 ms coalescing ring buffer** (`THREAD_PRIORITY_TIME_CRITICAL`) for smooth Cricket Audio BGM, SFX, and voice playback + auto-mute on Alt-Tab. |
 | **In-Game Video Player** | Native **Windows Media Foundation (`IMFSourceReader`)** MP4 decoder (`saoub_video.c`) composited over ANGLE GLES 2.0 for opening, cutscenes, and gacha animations (zero external DLLs). |
 | **PC Input & Controls** | Full mouse-to-touch drag/click, **`WASD` / Arrow keys** virtual analog stick for field exploration, battle hotkeys (`1/2/3`, `4/R`, `Space`, `Q/E`), and live PC keyboard typing for in-game `EditBox` inputs. |
@@ -108,7 +109,7 @@ Mobile 2D assets can look soft on large desktop monitors. Select any universal s
 > **Recommended for sharp anime visuals:** `BORDERLESS` + **`ANIME4K`** (or `FSR 1.0`) + **`150%` Render Scale** + **Anisotropic Sharp Textures ON**.
 
 > [!NOTE]
-> Temporal AI upscalers (**DLSS 2/3/4**, **FSR 2/3/4**, **XeSS 1/2**) require 3D per-pixel motion vectors, depth buffers, and jittered camera projection. Because *SAOUB* uses a **2D Cocos2d-x / OpenGL ES** renderer, those temporal modes cannot be activated on any GPU.
+> Temporal AI upscalers (**DLSS 2/3/4**, **FSR 2/3/4**, **XeSS 1/2**) require 3D per-pixel motion vectors, depth buffers, and jittered camera projection. Because *SAOUB* uses a **2D Cocos2d-x / OpenGL ES** renderer, those temporal modes cannot be activated on any GPU — instead, **Cross-GPU Optical-Flow Frame Generation (`OFF / 2X / 3X`)** runs a lightweight GLES 2.0 motion-vector interpolation shader with static-UI & scene-cut anti-ghosting guards on any GPU.
 
 ---
 
@@ -137,7 +138,8 @@ saoub-pc-port/
 ├── runtime/                # C runtime shims
 │   ├── main_saoub.c        #   Win32 window, DPI, display modes, frame pacer, WASD/hotkeys, EditBox
 │   ├── shims_gles.c        #   ANGLE EGL / OpenGL ES 2.0/3.0 shim + anisotropic filtering
-│   ├── saoub_upscale.c     #   Cross-GPU GLES spatial upscaler shaders (FSR1/CAS/NIS/Bicubic/Anime4K)
+│   ├── saoub_upscale.c     #   Cross-GPU GLES spatial upscaler + 2X/3X optical-flow FrameGen
+│   ├── saoub_osd.c         #   RivaTuner-style in-game Performance OSD (GPU/CPU/RAM/FPS/Latency)
 │   ├── saoub_video.c       #   Windows Media Foundation MP4 video player + GLES overlay
 │   ├── shims_opensles.c    #   OpenSL ES → Windows waveOut 80ms ring-buffer PCM audio backend
 │   ├── saoub_http.c        #   WinHTTP bridge to localhost ForgeBridgeServer
@@ -203,7 +205,7 @@ _toolchain\jdk\jdk-21.0.13.1+2\bin\javac.exe -cp $cp -d build\backend\bridge bac
 | **`Space`** | Confirm / Action |
 | **`Q` / `E`** | Switch Battle Target Left / Right |
 | **`Alt + Enter`** or **`F11`** | Toggle Borderless Fullscreen |
-| **`F10`** | Toggle RivaTuner-style In-Game FPS / Frametime OSD |
+| **`F10`** | Toggle RivaTuner-style In-Game Performance OSD (GPU, CPU %, RAM, FPS, Latency) |
 | **`Enter`** | Confirm in-game EditBox text input |
 | **`Esc`** | Cancel active EditBox *(safe in gameplay — will not close the game)* |
 | **`Alt + F4`** | Close game cleanly |

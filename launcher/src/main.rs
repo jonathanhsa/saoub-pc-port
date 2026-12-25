@@ -68,6 +68,8 @@ struct LauncherConfig {
     render_scale: u32,           // 75, 100, 125, 150, 200
     #[serde(default)]
     upscaler: usize,             // 0=Off, 1=FSR 1.0, 2=AMD CAS, 3=NVIDIA NIS, 4=Bicubic, 5=Anime4K
+    #[serde(default)]
+    framegen: u8,                // 0=Off, 2=2X, 3=3X (Cross-GPU Optical-Flow Frame Generation)
     #[serde(default = "def_fps_limit")]
     fps_limit: u32,              // 30, 45, 60, 120, 0=Uncapped
     #[serde(default = "def_true")]
@@ -122,6 +124,11 @@ const UPSCALER_OPTIONS: [(&str, &str); 6] = [
     ("BICUBIC", "bicubic"),
     ("ANIME4K", "anime4k"),
 ];
+const FRAMEGEN_OPTIONS: [(&str, u8); 3] = [
+    ("OFF", 0),
+    ("2X", 2),
+    ("3X", 3),
+];
 const DISPLAY_MODES: [&str; 3] = ["WINDOWED", "BORDERLESS", "FULLSCREEN"];
 
 impl Default for LauncherConfig {
@@ -136,6 +143,7 @@ impl Default for LauncherConfig {
             display_mode: def_display_mode(),
             render_scale: def_render_scale(),
             upscaler: 1, // FSR 1.0 default
+            framegen: 0, // Off default
             fps_limit: def_fps_limit(),
             vsync: true,
             sharp_textures: true,
@@ -1090,6 +1098,7 @@ impl SaoubLauncher {
             .env("SAOUB_DISPLAY_MODE", self.cfg.display_mode.to_string())
             .env("SAOUB_RENDER_SCALE", self.cfg.render_scale.to_string())
             .env("SAOUB_UPSCALER", UPSCALER_OPTIONS[self.cfg.upscaler.min(UPSCALER_OPTIONS.len() - 1)].1)
+            .env("SAOUB_FRAMEGEN", self.cfg.framegen.to_string())
             .env("SAOUB_FPS_LIMIT", self.cfg.fps_limit.to_string())
             .env("SAOUB_VSYNC", if self.cfg.vsync { "1" } else { "0" })
             .env("SAOUB_SHARP_TEX", if self.cfg.sharp_textures { "1" } else { "0" })
@@ -1850,12 +1859,26 @@ impl eframe::App for SaoubLauncher {
                                     }
                                 }
                             });
-                            ui.add_space(6.0);
-                            ui.label(
-                                RichText::new("Universal shaders (NVIDIA / AMD / Intel). DLSS 2/3/4, FSR 2/3/4, XeSS 1/2 require 3D motion vectors.")
-                                    .font(font_semi(10.0))
-                                    .color(Color32::from_rgb(138, 152, 178)),
-                            );
+                            ui.add_space(10.0);
+
+                            ui.label(RichText::new("FRAME GENERATION  (Cross-GPU Optical Flow — NVIDIA / AMD / Intel)").font(font_semi(11.5)).color(TEXT_MUTED));
+                            ui.add_space(4.0);
+                            ui.horizontal(|ui| {
+                                for (lbl, val) in FRAMEGEN_OPTIONS {
+                                    if seg_pill(ui, lbl, self.cfg.framegen == val, 110.0) {
+                                        self.cfg.framegen = val;
+                                        if val >= 2 {
+                                            self.cfg.vsync = false;
+                                        }
+                                    }
+                                }
+                                ui.add_space(8.0);
+                                ui.label(
+                                    RichText::new("Interpolates 2X/3X frames on GPU (best at 60 FPS base)")
+                                        .font(font_semi(10.0))
+                                        .color(Color32::from_rgb(138, 152, 178)),
+                                );
+                            });
                             ui.add_space(10.0);
 
                             ui.label(RichText::new("RENDER SCALE  (Internal GPU Supersampling)").font(font_semi(11.5)).color(TEXT_MUTED));
@@ -1897,14 +1920,14 @@ impl eframe::App for SaoubLauncher {
 
                             hud_toggle(ui, "Mute Audio Automatically When Alt-Tabbed (Unfocused)", &mut self.cfg.mute_on_unfocus);
                             ui.add_space(10.0);
-                            hud_toggle(ui, "Show Live FPS & Frame Time in Window Title", &mut self.cfg.show_fps);
+                            hud_toggle(ui, "In-Game RTSS Performance OSD (GPU / CPU / RAM / FPS / Latency — F10)", &mut self.cfg.show_fps);
                             ui.add_space(10.0);
                             hud_toggle(ui, "Skip Opening Intro Video Automatically", &mut self.cfg.skip_intro);
                             ui.add_space(10.0);
                             hud_toggle(ui, "Pause Launcher Video Background While Playing (Saves GPU)", &mut self.cfg.pause_bg_on_play);
                             ui.add_space(14.0);
                             ui.label(
-                                RichText::new("PC Hotkeys In-Game:  Alt+Enter / F11 = Toggle Borderless Fullscreen   •   Esc = Exit")
+                                RichText::new("PC Hotkeys:  F10 = Performance OSD  •  Alt+Enter / F11 = Fullscreen  •  WASD = Move  •  1-4 / Space = Battle")
                                     .font(font_semi(11.0))
                                     .color(CYAN),
                             );

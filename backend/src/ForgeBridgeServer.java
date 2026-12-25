@@ -164,15 +164,15 @@ public class ForgeBridgeServer {
                         if ("both".equals(lane)) {
                             org.json.JSONObject c1 = new org.json.JSONObject();
                             c1.put("action", "moveContentWeek"); c1.put("lane", "banner"); c1.put("week", week);
-                            net.wrightflyer.toybox.OfflineBackend.forge(act, c1);
+                            runForgeIgnoringRestart(act, c1);
                             clearRestartLatch(act);
                             org.json.JSONObject c2 = new org.json.JSONObject();
                             c2.put("action", "moveContentWeek"); c2.put("lane", "event"); c2.put("week", week);
-                            net.wrightflyer.toybox.OfflineBackend.forge(act, c2);
+                            runForgeIgnoringRestart(act, c2);
                         } else {
                             org.json.JSONObject cmd = new org.json.JSONObject();
                             cmd.put("action", "moveContentWeek"); cmd.put("lane", lane); cmd.put("week", week);
-                            net.wrightflyer.toybox.OfflineBackend.forge(act, cmd);
+                            runForgeIgnoringRestart(act, cmd);
                         }
                         clearRestartLatch(act);
                         snap = net.wrightflyer.toybox.OfflineBackend.calendarSnapshot(act);
@@ -317,6 +317,19 @@ public class ForgeBridgeServer {
 
     private static File sBridgeLog = null;
 
+    private static void runForgeIgnoringRestart(Activity act, org.json.JSONObject cmd) throws Throwable {
+        try {
+            net.wrightflyer.toybox.OfflineBackend.forge(act, cmd);
+        } catch (Throwable t) {
+            if (t instanceof java.io.IOException && t.getMessage() != null && t.getMessage().contains("Restart the game")) {
+                // In FORGE 2.0.26, moveContentWeek commits to save-v1.json and then freezes slots before view().
+                clearRestartLatch(act);
+            } else {
+                throw t;
+            }
+        }
+    }
+
     private static void clearRestartLatch(Activity act) {
         try {
             var f = Class.forName("net.wrightflyer.toybox.OfflineRestart").getDeclaredField("required");
@@ -327,6 +340,16 @@ public class ForgeBridgeServer {
             var mSlots = net.wrightflyer.toybox.OfflineBackend.class.getDeclaredMethod("slots", android.content.Context.class);
             mSlots.setAccessible(true);
             Object slotsObj = mSlots.invoke(null, act);
+            try {
+                var ff = slotsObj.getClass().getDeclaredField("frozen");
+                ff.setAccessible(true);
+                ff.setBoolean(slotsObj, false);
+            } catch (Throwable ignored) {}
+            try {
+                var fl = slotsObj.getClass().getDeclaredField("loaded");
+                fl.setAccessible(true);
+                fl.setBoolean(slotsObj, true);
+            } catch (Throwable ignored) {}
             slotsObj.getClass().getMethod("loaded").invoke(slotsObj);
         } catch (Throwable ignored) {}
     }

@@ -26,10 +26,17 @@ public class ForgeBridgeServer {
         Activity act = new Activity(dataRoot, apkFile);
         Cocos2dxHelper.setActivity(act);
 
-        // Install FORGE content overlays (patched lottery.enc, event.enc, quest.enc, 470+ scout assets)
+        // Install FORGE content overlays only when APK changed (fast stamp check -> instant startup!)
         try {
-            net.wrightflyer.toybox.OfflineContent.install(act);
-            System.out.println("[forge-bridge] OfflineContent.install() complete!");
+            File stamp = new File(contentsDir, ".forge_overlay_stamp");
+            String sig = apkFile.getName() + ":" + apkFile.length() + ":" + apkFile.lastModified();
+            String prev = stamp.isFile() ? java.nio.file.Files.readString(stamp.toPath()).trim() : "";
+            if (!sig.equals(prev)) {
+                net.wrightflyer.toybox.OfflineContent.install(act);
+                if (stamp.getParentFile() != null) stamp.getParentFile().mkdirs();
+                java.nio.file.Files.writeString(stamp.toPath(), sig);
+                System.out.println("[forge-bridge] OfflineContent.install() complete!");
+            }
         } catch (Throwable t) {
             System.err.println("[forge-bridge] WARN: OfflineContent.install failed: " + t);
             appendBridgeLog("[forge-bridge] WARN: OfflineContent.install failed: " + t);

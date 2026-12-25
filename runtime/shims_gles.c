@@ -612,14 +612,9 @@ void imp_glTexImage2D(Ctx *c) {
         fn_glTexImage2D(U(0), I(1), I(2), I(3), I(4), I(5), U(6), U(7), px);
         GLenum err = fn_glGetError ? fn_glGetError() : 0;
         static int nlog = 0;
-        if (err != 0 || nlog < 8 || (I(3) == 2340 && I(4) == 1440)) {
-            unsigned sum = 0;
-            if (px && I(3) > 0 && I(4) > 0) {
-                int step = (I(3) * I(4)) / 64; if (step < 1) step = 1;
-                for (int k = 0; k < 64; k++) sum += px[k * step * 3];
-            }
-            fprintf(stderr, "[gl%s] TexImage2D intfmt=0x%x %dx%d fmt=0x%x type=0x%x ptr=%p sampleSum=%u err=0x%x\n",
-                    err ? "-ERR" : "", I(2), I(3), I(4), U(6), U(7), (const void *)px, sum, err);
+        if (err != 0 || nlog < 8) {
+            fprintf(stderr, "[gl%s] TexImage2D intfmt=0x%x %dx%d fmt=0x%x type=0x%x ptr=%p err=0x%x\n",
+                    err ? "-ERR" : "", I(2), I(3), I(4), U(6), U(7), (const void *)px, err);
             if (!err) nlog++;
         }
     }
@@ -628,6 +623,7 @@ void imp_glTexParameterf(Ctx *c) { GL_PROC(void, glTexParameterf, GLenum, GLenum
 void imp_glTexParameteri(Ctx *c) {
     GL_PROC(void, glTexParameteri, GLenum, GLenum, GLint);
     GL_PROC(void, glTexParameterf, GLenum, GLenum, GLfloat);
+    GL_PROC(void, glGetIntegerv, GLenum, GLint *);
     static int sharp = -1;
     if (sharp < 0) sharp = (getenv("SAOUB_SHARP_TEX") && atoi(getenv("SAOUB_SHARP_TEX")) == 0) ? 0 : 1;
     GLenum tgt = U(0), pname = U(1);
@@ -639,6 +635,10 @@ void imp_glTexParameteri(Ctx *c) {
         /* Crisp anisotropic filtering for scaled PC displays */
         if (sharp && fn_glTexParameterf && tgt == 0x0DE1 /* GL_TEXTURE_2D */ && pname == 0x2800 /* GL_TEXTURE_MAG_FILTER */) {
             fn_glTexParameterf(tgt, 0x84FE /* GL_TEXTURE_MAX_ANISOTROPY_EXT */, 8.0f);
+        }
+        if (getenv("SAOUB_TRACE_TEX")) {
+            GLint bt = 0; if (fn_glGetIntegerv) fn_glGetIntegerv(0x8069, &bt);
+            if (bt == 5) fprintf(stderr, "[gl-tex5] TexParameteri(0x%x, 0x%x, 0x%x)\n", tgt, pname, param);
         }
     }
 }

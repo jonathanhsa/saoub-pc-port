@@ -26,7 +26,7 @@ public class ForgeBridgeServer {
         Activity act = new Activity(dataRoot, apkFile);
         Cocos2dxHelper.setActivity(act);
 
-        // Install FORGE content overlays only when APK changed (fast stamp check -> instant startup!)
+        // Install FORGE content overlays & 811 scout banner fallback PNGs when APK changed
         try {
             File stamp = new File(contentsDir, ".forge_overlay_stamp");
             String sig = apkFile.getName() + ":" + apkFile.length() + ":" + apkFile.lastModified();
@@ -37,9 +37,29 @@ public class ForgeBridgeServer {
                 java.nio.file.Files.writeString(stamp.toPath(), sig);
                 System.out.println("[forge-bridge] OfflineContent.install() complete!");
             }
+            File filesDir = new File(dataRoot, "files");
+            File bannerStamp = new File(contentsDir, ".forge-banner-fallback-v1");
+            if (!bannerStamp.isFile()) {
+                Class<?> assetsIface = Class.forName("net.wrightflyer.toybox.OfflineLanguages$Assets");
+                Object assetsProxy = java.lang.reflect.Proxy.newProxyInstance(
+                    assetsIface.getClassLoader(),
+                    new Class<?>[] { assetsIface },
+                    (proxy, m, margs) -> {
+                        if ("open".equals(m.getName()) && margs != null && margs.length == 1) {
+                            return act.getAssets().open((String) margs[0]);
+                        }
+                        return null;
+                    }
+                );
+                net.wrightflyer.toybox.OfflineBannerFallback.class
+                    .getMethod("install", File.class, assetsIface)
+                    .invoke(null, filesDir, assetsProxy);
+                System.out.println("[forge-bridge] OfflineBannerFallback.install() complete!");
+            }
         } catch (Throwable t) {
-            System.err.println("[forge-bridge] WARN: OfflineContent.install failed: " + t);
-            appendBridgeLog("[forge-bridge] WARN: OfflineContent.install failed: " + t);
+            System.err.println("[forge-bridge] WARN: OfflineContent/BannerFallback install failed: " + t);
+            t.printStackTrace(System.err);
+            appendBridgeLog("[forge-bridge] WARN: OfflineContent/BannerFallback install failed: " + t);
         }
 
         // Initialize FORGE save slot manager and mark active save slot as loaded

@@ -53,6 +53,7 @@ static int g_disp_changed = 0; /* 1 if ChangeDisplaySettingsA was applied */
 static uint64_t g_fn_surf_changed = 0;
 static int g_fps_limit = 60;   /* 0 = Uncapped */
 static int g_show_fps = 0;
+static int g_trace_next_frame = 0;
 static int g_master_vol = 100;
 static int g_mute_unfocus = 1;
 static int g_is_fullscreen = 0;
@@ -300,6 +301,7 @@ static LRESULT CALLBACK saoub_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         break;
     case WM_KEYDOWN:
         if (wp == VK_F11) { toggle_borderless_fullscreen(hwnd); return 0; }
+        if (wp == VK_F9 || wp == VK_PRIOR || wp == VK_NEXT) { g_trace_next_frame = 1; fprintf(stderr, "[gl-T] Diagnostic hotkey triggered 1-frame GL trace\n"); return 0; }
         if (wp == VK_F10) {
             extern void saoub_osd_set_mode(int mode);
             extern void saoub_osd_cycle_corner(void);
@@ -948,15 +950,18 @@ int main(int argc, char **argv) {
         if (fn_render) {
             static int tf = -1;
             if (tf < 0) tf = getenv("SAOUB_TRACE_FRAME") ? atoi(getenv("SAOUB_TRACE_FRAME")) : 0;
-            if (tf > 0 && frames == tf) {
+            int do_trace = (tf > 0 && frames == tf) || g_trace_next_frame;
+            if (do_trace) {
                 extern void saoub_gl_set_trace(int on);
+                g_trace_next_frame = 0;
                 saoub_gl_set_trace(1);
             }
             c->x[0] = rt_jni_env; c->x[1] = 0; c->x[30] = 0;
             rt_call(c, fn_render);
-            if (tf > 0 && frames == tf) {
+            if (do_trace) {
                 extern void saoub_gl_set_trace(int on);
                 saoub_gl_set_trace(0);
+                fflush(stderr);
             }
         }
         {

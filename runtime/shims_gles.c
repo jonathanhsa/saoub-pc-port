@@ -416,6 +416,9 @@ void imp_eglGetProcAddress(Ctx *c) {
     c->x[0] = 0;
 }
 
+static int g_trace_gl = 0;
+void saoub_gl_set_trace(int on) { g_trace_gl = on; }
+
 /* ---- All 107 OpenGL ES 2.0/3.0 imports of libapp.so ---- */
 void imp_glActiveTexture(Ctx *c) { GL_PROC(void, glActiveTexture, GLenum); if (fn_glActiveTexture) fn_glActiveTexture(U(0)); }
 void imp_glAttachShader(Ctx *c) { GL_PROC(void, glAttachShader, GLuint, GLuint); if (fn_glAttachShader) fn_glAttachShader(U(0), U(1)); }
@@ -423,6 +426,7 @@ void imp_glBindAttribLocation(Ctx *c) { GL_PROC(void, glBindAttribLocation, GLui
 void imp_glBindBuffer(Ctx *c) { GL_PROC(void, glBindBuffer, GLenum, GLuint); if (fn_glBindBuffer) fn_glBindBuffer(U(0), U(1)); }
 void imp_glBindFramebuffer(Ctx *c) {
     GL_PROC(void, glBindFramebuffer, GLenum, GLuint);
+    if (g_trace_gl) fprintf(stderr, "[gl-T] BindFBO(0x%x, %u)\n", U(0), U(1));
     if (fn_glBindFramebuffer) fn_glBindFramebuffer(U(0), saoub_upscale_remap_fbo(U(1)));
 }
 void imp_glBindRenderbuffer(Ctx *c) { GL_PROC(void, glBindRenderbuffer, GLenum, GLuint); if (fn_glBindRenderbuffer) fn_glBindRenderbuffer(U(0), U(1)); }
@@ -445,6 +449,7 @@ float saoub_gl_last_clear_alpha(void) { return g_last_clear_alpha; }
 void imp_glClearColor(Ctx *c) {
     GL_PROC(void, glClearColor, GLfloat, GLfloat, GLfloat, GLfloat);
     g_last_clear_alpha = F(3);
+    if (g_trace_gl) fprintf(stderr, "[gl-T] ClearColor(%.2f,%.2f,%.2f,%.2f)\n", F(0), F(1), F(2), F(3));
     if (fn_glClearColor) fn_glClearColor(F(0), F(1), F(2), F(3));
 }
 void imp_glClearDepthf(Ctx *c) { GL_PROC(void, glClearDepthf, GLfloat); if (fn_glClearDepthf) fn_glClearDepthf(F(0)); }
@@ -496,8 +501,35 @@ void imp_glDepthFunc(Ctx *c) { GL_PROC(void, glDepthFunc, GLenum); if (fn_glDept
 void imp_glDepthMask(Ctx *c) { GL_PROC(void, glDepthMask, GLboolean); if (fn_glDepthMask) fn_glDepthMask(B(0)); }
 void imp_glDisable(Ctx *c) { GL_PROC(void, glDisable, GLenum); if (fn_glDisable) fn_glDisable(U(0)); }
 void imp_glDisableVertexAttribArray(Ctx *c) { GL_PROC(void, glDisableVertexAttribArray, GLuint); if (fn_glDisableVertexAttribArray) fn_glDisableVertexAttribArray(U(0)); }
-void imp_glDrawArrays(Ctx *c) { GL_PROC(void, glDrawArrays, GLenum, GLint, GLsizei); if (fn_glDrawArrays) fn_glDrawArrays(U(0), I(1), I(2)); }
-void imp_glDrawElements(Ctx *c) { GL_PROC(void, glDrawElements, GLenum, GLsizei, GLenum, const void *); if (fn_glDrawElements) fn_glDrawElements(U(0), I(1), U(2), P(3)); }
+static void trace_gl_state(const char *tag, GLenum mode, GLsizei cnt) {
+    GL_PROC(void, glGetIntegerv, GLenum, GLint *);
+    GL_PROC(GLboolean, glIsEnabled, GLenum);
+    GLint prog = 0, tex = 0, srgb = 0, drgb = 0, sc[4] = {0};
+    if (fn_glGetIntegerv) {
+        fn_glGetIntegerv(0x8B8D, &prog);
+        fn_glGetIntegerv(0x8069, &tex);
+        fn_glGetIntegerv(0x80C9, &srgb);
+        fn_glGetIntegerv(0x80C8, &drgb);
+        fn_glGetIntegerv(0x0C10, sc);
+    }
+    int bl = fn_glIsEnabled ? fn_glIsEnabled(0x0BE2) : 0;
+    int dp = fn_glIsEnabled ? fn_glIsEnabled(0x0B71) : 0;
+    int st = fn_glIsEnabled ? fn_glIsEnabled(0x0B90) : 0;
+    int sc_en = fn_glIsEnabled ? fn_glIsEnabled(0x0C11) : 0;
+    int cu = fn_glIsEnabled ? fn_glIsEnabled(0x0B44) : 0;
+    fprintf(stderr, "[gl-T] %s(m=%u,n=%d) prog=%d tex=%d bl=%d(%x,%x) dp=%d st=%d sc=%d(%d,%d,%d,%d) cu=%d\n",
+            tag, mode, cnt, prog, tex, bl, srgb, drgb, dp, st, sc_en, sc[0], sc[1], sc[2], sc[3], cu);
+}
+void imp_glDrawArrays(Ctx *c) {
+    GL_PROC(void, glDrawArrays, GLenum, GLint, GLsizei);
+    if (g_trace_gl) trace_gl_state("DrawArrays", U(0), I(2));
+    if (fn_glDrawArrays) fn_glDrawArrays(U(0), I(1), I(2));
+}
+void imp_glDrawElements(Ctx *c) {
+    GL_PROC(void, glDrawElements, GLenum, GLsizei, GLenum, const void *);
+    if (g_trace_gl) trace_gl_state("DrawElements", U(0), I(1));
+    if (fn_glDrawElements) fn_glDrawElements(U(0), I(1), U(2), P(3));
+}
 void imp_glEnable(Ctx *c) { GL_PROC(void, glEnable, GLenum); if (fn_glEnable) fn_glEnable(U(0)); }
 void imp_glEnableVertexAttribArray(Ctx *c) { GL_PROC(void, glEnableVertexAttribArray, GLuint); if (fn_glEnableVertexAttribArray) fn_glEnableVertexAttribArray(U(0)); }
 void imp_glFramebufferRenderbuffer(Ctx *c) { GL_PROC(void, glFramebufferRenderbuffer, GLenum, GLenum, GLenum, GLuint); if (fn_glFramebufferRenderbuffer) fn_glFramebufferRenderbuffer(U(0), U(1), U(2), U(3)); }
@@ -632,4 +664,8 @@ void imp_glUniformMatrix4fv(Ctx *c) { GL_PROC(void, glUniformMatrix4fv, GLint, G
 void imp_glUnmapBufferOES(Ctx *c) { GL_PROC(GLboolean, glUnmapBufferOES, GLenum); c->x[0] = fn_glUnmapBufferOES ? fn_glUnmapBufferOES(U(0)) : 0; }
 void imp_glUseProgram(Ctx *c) { GL_PROC(void, glUseProgram, GLuint); if (fn_glUseProgram) fn_glUseProgram(U(0)); }
 void imp_glVertexAttribPointer(Ctx *c) { GL_PROC(void, glVertexAttribPointer, GLuint, GLint, GLenum, GLboolean, GLsizei, const void *); if (fn_glVertexAttribPointer) fn_glVertexAttribPointer(U(0), I(1), U(2), B(3), I(4), P(5)); }
-void imp_glViewport(Ctx *c) { GL_PROC(void, glViewport, GLint, GLint, GLsizei, GLsizei); if (fn_glViewport) fn_glViewport(I(0), I(1), I(2), I(3)); }
+void imp_glViewport(Ctx *c) {
+    GL_PROC(void, glViewport, GLint, GLint, GLsizei, GLsizei);
+    if (g_trace_gl) fprintf(stderr, "[gl-T] Viewport(%d,%d,%d,%d)\n", I(0), I(1), I(2), I(3));
+    if (fn_glViewport) fn_glViewport(I(0), I(1), I(2), I(3));
+}

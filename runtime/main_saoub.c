@@ -946,8 +946,18 @@ int main(int argc, char **argv) {
             }
         }
         if (fn_render) {
+            static int tf = -1;
+            if (tf < 0) tf = getenv("SAOUB_TRACE_FRAME") ? atoi(getenv("SAOUB_TRACE_FRAME")) : 0;
+            if (tf > 0 && frames == tf) {
+                extern void saoub_gl_set_trace(int on);
+                saoub_gl_set_trace(1);
+            }
             c->x[0] = rt_jni_env; c->x[1] = 0; c->x[30] = 0;
             rt_call(c, fn_render);
+            if (tf > 0 && frames == tf) {
+                extern void saoub_gl_set_trace(int on);
+                saoub_gl_set_trace(0);
+            }
         }
         {
             extern void saoub_video_render_overlay(int win_w, int win_h);

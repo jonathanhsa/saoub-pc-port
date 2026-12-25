@@ -1526,8 +1526,8 @@ void rt_prepare_procfs(void) {
              "CapEff:\t0000000000000000\nSeccomp:\t2\nCpus_allowed:\tff\nvoluntary_ctxt_switches:\t100\nnonvoluntary_ctxt_switches:\t10\n");
     put_file("/proc/self/status", b); put_file("/proc/4242/status", b);
     rt_write_procmaps();                                   /* lists every loaded native lib; regenerated as modules load */
-    put_file("/proc/self/cmdline", "com.activision.callofduty.wzm310x");
-    put_file("/proc/self/comm", "lofduty.wzm310x\n");   /* ART: last 15 chars of a dotted process name */
+    put_file("/proc/self/cmdline", "com.bandainamcoent.saoubf");
+    put_file("/proc/self/comm", "namcoent.saoubf\n");   /* ART: last 15 chars of a dotted process name */
     put_file("/proc/self/mounts", "/dev/block/dm-5 /data ext4 rw,seclabel,nosuid,nodev,noatime 0 0\n");
     put_file("/proc/sys/kernel/random/boot_id", "4f1a2b3c-0d0e-4f10-8a11-121314151617\n");
     b[0] = 0;

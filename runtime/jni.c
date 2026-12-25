@@ -335,7 +335,7 @@ static int key_answer(Ctx *c, JObj *m) {
     if (nlog < 30) { nlog++; fprintf(stderr, "[key] KeyEvent.%s%s -> %lld\n", n, sig, (long long)iv); }
     return 1;
 }
-#define WZM_PKG "com.activision.callofduty.wzm310x"
+#define WZM_PKG "com.bandainamcoent.saoubf"
 static int product_answer(Ctx *c, JObj *obj, JObj *m) {
     const ForgeProduct *fp = (const ForgeProduct *)obj->data;
     if (!fp) return 0;

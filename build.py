@@ -76,7 +76,7 @@ def main():
     ft = os.path.join(gen, 'functable.c')
     if not args.skip_translate:
         t0 = time.time()
-        if not os.path.exists(dis) or os.path.getsize(dis) == 0:
+        if not os.path.exists(dis) or os.path.getsize(dis) == 0 or os.path.getmtime(args.game) > os.path.getmtime(dis):
             print(f'[1/4] Disassembling {args.game}...', flush=True)
             dis_tmp = dis + '.tmp'
             with open(dis_tmp, 'wb') as f:
@@ -91,7 +91,7 @@ def main():
         cmd = [sys.executable, os.path.join(HERE, 'tools', 'arm64rec.py'), args.game, dis, gen]
         known = os.path.join(HERE, 'known_entries.txt')
         if os.path.exists(known):
-            cmd += ['--entries', known]
+            cmd += ['--known-entries', known]
         run(cmd)
         print(f'      Translation finished in {time.time() - t1:.1f}s', flush=True)
 

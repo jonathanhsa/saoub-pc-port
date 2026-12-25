@@ -947,6 +947,8 @@ int main(int argc, char **argv) {
 
         if (frames == 1 || frames % 600 == 0) {
             fprintf(stderr, "[cocos] rendered frame #%d\n", frames);
+        }
+        if (frames % 60 == 0) {
             fflush(stderr);
         }
         if (max_sec > 0 && (int)((GetTickCount() - t_start) / 1000) >= max_sec) {

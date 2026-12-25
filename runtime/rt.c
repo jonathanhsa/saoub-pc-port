@@ -1704,6 +1704,8 @@ static LONG WINAPI crash_veh(EXCEPTION_POINTERS *ep) {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 void rt_install_crash_reporter(void) {
+    ULONG stack_guard = 65536;
+    SetThreadStackGuarantee(&stack_guard);
     const char *da = getenv("WZM_DRM_ABORT");   /* abort a faulting anti-tamper call and return 0 (default on; =0 to get a full crash report) */
     rt_keep_going_on_drm_fault = getenv("WZM_NO_EXIT") && !(da && !strcmp(da, "0")) ? 1 : 0;
     AddVectoredExceptionHandler(1, crash_veh);

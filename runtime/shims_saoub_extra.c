@@ -113,7 +113,7 @@ void imp_kill(Ctx *c) { (void)c; RET(0); }
 void imp_fork(Ctx *c) { (void)c; RET((uint64_t)-1); }
 void imp_execl(Ctx *c) { (void)c; RET((uint64_t)-1); }
 void imp_dup2(Ctx *c) { (void)c; RET((uint64_t)-1); }
-void imp__exit(Ctx *c) { fprintf(stderr, "[guest] _exit(%d)\n", (int)A(0)); exit((int)A(0)); }
+void imp__exit(Ctx *c) { fprintf(stderr, "[guest] _exit(%d)\n", (int)A(0)); fflush(NULL); exit((int)A(0)); }
 void imp___FD_CLR_chk(Ctx *c) { (void)c; }
 
 /* ---- AAsset missing helpers (AAsset_getBuffer is implemented in shims_android.c) ---- */

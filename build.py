@@ -164,7 +164,7 @@ def main():
     print(f'[4/4] Linking {exe}...', flush=True)
     link_cmd = [cc, '@' + rsp, '-o', exe, '-fuse-ld=lld']
     if win:
-        link_cmd += ['-lws2_32', '-lwinmm', '-lbcrypt', '-ldbghelp', '-lpsapi', '-liphlpapi', '-lwinhttp', '-lsynchronization', '-lgdi32', '-luser32', '-lpthread']
+        link_cmd += ['-Wl,--stack,16777216', '-lws2_32', '-lwinmm', '-lbcrypt', '-ldbghelp', '-lpsapi', '-liphlpapi', '-lwinhttp', '-lsynchronization', '-lgdi32', '-luser32', '-lpthread']
     else:
         link_cmd += ['-lm', '-lpthread', '-ldl']
     t3 = time.time()

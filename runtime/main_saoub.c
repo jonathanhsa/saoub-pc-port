@@ -298,7 +298,20 @@ static LRESULT CALLBACK saoub_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         break;
     case WM_KEYDOWN:
         if (wp == VK_F11) { toggle_borderless_fullscreen(hwnd); return 0; }
-        if (wp == VK_F10) { g_show_fps = !g_show_fps; return 0; }
+        if (wp == VK_F10) {
+            extern void saoub_osd_set_mode(int mode);
+            extern void saoub_osd_cycle_corner(void);
+            if (GetKeyState(VK_SHIFT) & 0x8000) {
+                saoub_osd_cycle_corner();
+            } else {
+                /* Cycle: OFF (0) -> FULL (2) -> COMPACT (1) -> OFF (0) */
+                if (g_show_fps == 0) g_show_fps = 2;
+                else if (g_show_fps == 2) g_show_fps = 1;
+                else g_show_fps = 0;
+                saoub_osd_set_mode(g_show_fps);
+            }
+            return 0;
+        }
         if (wp == VK_ESCAPE) {
             if (g_eb_active) {
                 g_eb_active = 0;
@@ -464,7 +477,11 @@ int main(int argc, char **argv) {
     if (g_win_h < 360) g_win_h = 720;
     if (getenv("SAOUB_DISPLAY_MODE")) g_display_mode = atoi(getenv("SAOUB_DISPLAY_MODE"));
     if (getenv("SAOUB_FPS_LIMIT"))    g_fps_limit = atoi(getenv("SAOUB_FPS_LIMIT"));
-    if (getenv("SAOUB_SHOW_FPS"))     g_show_fps = atoi(getenv("SAOUB_SHOW_FPS"));
+    if (getenv("SAOUB_SHOW_FPS")) {
+        extern void saoub_osd_set_mode(int mode);
+        g_show_fps = atoi(getenv("SAOUB_SHOW_FPS"));
+        saoub_osd_set_mode(g_show_fps);
+    }
     if (getenv("SAOUB_VOLUME"))       g_master_vol = atoi(getenv("SAOUB_VOLUME"));
     if (getenv("SAOUB_MUTE_UNFOCUS")) g_mute_unfocus = atoi(getenv("SAOUB_MUTE_UNFOCUS"));
     int render_scale = getenv("SAOUB_RENDER_SCALE") ? atoi(getenv("SAOUB_RENDER_SCALE")) : 100;
@@ -973,17 +990,30 @@ int main(int argc, char **argv) {
             QueryPerformanceCounter(&qpc_prev);
         }
 
+        /* Record per-frame delta for 1% Low & Frametime Waveform */
+        {
+            static LARGE_INTEGER qpc_ft_prev = {0};
+            LARGE_INTEGER qpc_ft_now;
+            QueryPerformanceCounter(&qpc_ft_now);
+            if (qpc_ft_prev.QuadPart > 0) {
+                extern void saoub_osd_record_frame(double dt_ms);
+                double dt_ms = (double)(qpc_ft_now.QuadPart - qpc_ft_prev.QuadPart) * 1000.0 / (double)qpc_freq.QuadPart;
+                saoub_osd_record_frame(dt_ms);
+            }
+            qpc_ft_prev = qpc_ft_now;
+        }
+
         if (g_show_fps) {
             LARGE_INTEGER now;
             QueryPerformanceCounter(&now);
             double el = (double)(now.QuadPart - qpc_fps_t0.QuadPart) / (double)qpc_freq.QuadPart;
-            if (el >= 0.5) {
+            if (el >= 0.25) {
                 extern void saoub_osd_update(double fps, double ms, int rw, int rh, const char *upscaler, int fg_mult);
                 extern int saoub_framegen_mult(void);
                 double fps = (double)fps_frames / el;
                 double ms = 1000.0 / (fps > 0.1 ? fps : 1.0);
                 const char *up = getenv("SAOUB_UPSCALER");
-                saoub_osd_update(fps, ms, g_render_w, g_render_h, up ? up : "OFF", saoub_framegen_mult());
+                saoub_osd_update(fps, ms, g_client_w, g_client_h, up ? up : "OFF", saoub_framegen_mult());
                 fps_frames = 0;
                 qpc_fps_t0 = now;
             }

@@ -80,7 +80,7 @@ Place portable toolchains inside `C:\Games\SAOUB-PC\_toolchain\`:
 | **Native Performance** | Static **ARM64 → x86-64** recompilation (`saoub.exe`) — no Android emulator overhead, lightweight memory footprint, and `timeBeginPeriod(1)` hybrid frame pacing. |
 | **Display & DPI** | Per-Monitor **DPI Aware V2** (`Windowed`, `Borderless`, and exclusive `Fullscreen`), `720p`–`4K` presets, `75%`–`200%` internal render scale, `30 / 45 / 60 / 120 / Uncapped` FPS limiter, V-Sync, and `Alt+Enter` / `F11` quick toggle. |
 | **Cross-GPU Upscaling & FrameGen** | Built-in **OpenGL ES 2.0/3.0** spatial post-process shaders (`saoub_upscale.c`) + **Cross-GPU Optical-Flow Frame Generation (`2X / 3X`)** working on **NVIDIA, AMD, and Intel** GPUs + 8× anisotropic texture filtering. |
-| **In-Game Performance OSD** | RivaTuner (RTSS)-style real-time overlay (`saoub_osd.c`, toggle with **`F10`**) showing **GPU model**, **CPU %**, **RAM usage**, **FPS** (with `FG 2X/3X` badge), and **Frame Latency (ms)**. |
+| **Cardinal Telemetry OSD** | SAO Alicization × RTSS-style in-game benchmark card (`saoub_osd.c`, **`F10`** cycles `OFF / COMPACT / FULL`, **`Shift+F10`** moves corner) with **GPU 3-fan icon**, **FPS / 1% Low / Avg**, **live Frametime waveform**, **DXGI VRAM bar**, **Session timer**, **CPU name + per-core equalizer + GHz**, **Game/Free/Installed RAM**, and **Windows version**. |
 | **Audio Engine** | Real **OpenSL ES → Windows `waveOut`** bridge (`shims_opensles.c`) with a jitter-free **80 ms coalescing ring buffer** (`THREAD_PRIORITY_TIME_CRITICAL`) for smooth Cricket Audio BGM, SFX, and voice playback + auto-mute on Alt-Tab. |
 | **In-Game Video Player** | Native **Windows Media Foundation (`IMFSourceReader`)** MP4 decoder (`saoub_video.c`) composited over ANGLE GLES 2.0 for opening, cutscenes, and gacha animations (zero external DLLs). |
 | **PC Input & Controls** | Full mouse-to-touch drag/click, **`WASD` / Arrow keys** virtual analog stick for field exploration, battle hotkeys (`1/2/3`, `4/R`, `Space`, `Q/E`), and live PC keyboard typing for in-game `EditBox` inputs. |
@@ -205,7 +205,8 @@ _toolchain\jdk\jdk-21.0.13.1+2\bin\javac.exe -cp $cp -d build\backend\bridge bac
 | **`Space`** | Confirm / Action |
 | **`Q` / `E`** | Switch Battle Target Left / Right |
 | **`Alt + Enter`** or **`F11`** | Toggle Borderless Fullscreen |
-| **`F10`** | Toggle RivaTuner-style In-Game Performance OSD (GPU, CPU %, RAM, FPS, Latency) |
+| **`F10`** | Cycle Cardinal Performance OSD (`OFF` → `FULL` → `COMPACT`) |
+| **`Shift + F10`** | Move Performance OSD between all 4 screen corners |
 | **`Enter`** | Confirm in-game EditBox text input |
 | **`Esc`** | Cancel active EditBox *(safe in gameplay — will not close the game)* |
 | **`Alt + F4`** | Close game cleanly |

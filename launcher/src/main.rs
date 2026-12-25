@@ -82,6 +82,8 @@ struct LauncherConfig {
     mute_on_unfocus: bool,
     #[serde(default)]
     show_fps: bool,
+    #[serde(default)]
+    osd_mode: u8,                // 0=OFF, 1=COMPACT, 2=FULL (Cardinal Telemetry HUD)
     #[serde(default = "def_true")]
     skip_intro: bool,
     #[serde(default = "def_true")]
@@ -150,6 +152,7 @@ impl Default for LauncherConfig {
             master_volume: 100,
             mute_on_unfocus: true,
             show_fps: false,
+            osd_mode: 0,
             skip_intro: true,
             pause_bg_on_play: true,
         }
@@ -1104,7 +1107,10 @@ impl SaoubLauncher {
             .env("SAOUB_SHARP_TEX", if self.cfg.sharp_textures { "1" } else { "0" })
             .env("SAOUB_VOLUME", self.cfg.master_volume.to_string())
             .env("SAOUB_MUTE_UNFOCUS", if self.cfg.mute_on_unfocus { "1" } else { "0" })
-            .env("SAOUB_SHOW_FPS", if self.cfg.show_fps { "1" } else { "0" })
+            .env("SAOUB_SHOW_FPS", {
+                let m = if self.cfg.osd_mode > 0 { self.cfg.osd_mode } else if self.cfg.show_fps { 2 } else { 0 };
+                m.to_string()
+            })
             .env("SAOUB_SKIP_INTRO", if self.cfg.skip_intro { "1" } else { "0" })
             .current_dir(&self.root_dir);
         if self.cfg.offline_mode {
@@ -1936,14 +1942,24 @@ impl eframe::App for SaoubLauncher {
 
                             hud_toggle(ui, "Mute Audio Automatically When Alt-Tabbed (Unfocused)", &mut self.cfg.mute_on_unfocus);
                             ui.add_space(10.0);
-                            hud_toggle(ui, "In-Game RTSS Performance OSD (GPU / CPU / RAM / FPS / Latency — F10)", &mut self.cfg.show_fps);
+                            ui.label(RichText::new("CARDINAL PERFORMANCE OSD  (F10: Mode  •  Shift+F10: Corner)").font(font_semi(11.5)).color(TEXT_MUTED));
+                            ui.add_space(4.0);
+                            let cur_osd = if self.cfg.osd_mode > 0 { self.cfg.osd_mode } else if self.cfg.show_fps { 2 } else { 0 };
+                            ui.horizontal(|ui| {
+                                for (lbl, val) in [("OFF", 0u8), ("COMPACT BAR", 1u8), ("FULL CARDINAL HUD", 2u8)] {
+                                    if seg_pill(ui, lbl, cur_osd == val, 150.0) {
+                                        self.cfg.osd_mode = val;
+                                        self.cfg.show_fps = val > 0;
+                                    }
+                                }
+                            });
                             ui.add_space(10.0);
                             hud_toggle(ui, "Skip Opening Intro Video Automatically", &mut self.cfg.skip_intro);
                             ui.add_space(10.0);
                             hud_toggle(ui, "Pause Launcher Video Background While Playing (Saves GPU)", &mut self.cfg.pause_bg_on_play);
                             ui.add_space(14.0);
                             ui.label(
-                                RichText::new("PC Hotkeys:  F10 = Performance OSD  •  Alt+Enter / F11 = Fullscreen  •  WASD = Move  •  1-4 / Space = Battle")
+                                RichText::new("PC Hotkeys:  F10 = OSD Mode  •  Shift+F10 = Move OSD  •  F11 = Fullscreen  •  WASD = Move")
                                     .font(font_semi(11.0))
                                     .color(CYAN),
                             );

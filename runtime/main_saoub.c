@@ -435,6 +435,20 @@ static int call_jni_export(Ctx *c, const char *sym, uint64_t a2, uint64_t a3, ui
     return 1;
 }
 
+/* FORGE 2.0.26 native hook dispatcher at 0x6649c50(node, hook_id, orig_val, extra).
+ * In cave 0x25de290 (LotteryResultMultiLayer::init, hook_id == 20):
+ *   x8 = items.size() (non-zero!) is saved at [sp, #0x40]. When 0x6649c50 is NULL,
+ *   x8 stays non-zero and `cbz x8` SKIPS the entire 11-card result creation loop!
+ *   Returning 0 for hook_id == 20 runs the original 11-card result grid; returning
+ *   orig_val (x2) for all other hook_ids is an exact passthrough. */
+static void forge_hook_c50(Ctx *c) {
+    if (c->x[1] == 20) {
+        c->x[0] = 0; /* Run original LotteryResultMultiLayer 11-card loop! */
+    } else {
+        c->x[0] = c->x[2]; /* Lossless passthrough for all other FORGE hooks */
+    }
+}
+
 int main(int argc, char **argv) {
     if (getenv("SAOUB_LOG_FILE") && getenv("SAOUB_LOG_FILE")[0]) {
         freopen(getenv("SAOUB_LOG_FILE"), "w", stderr);
@@ -515,6 +529,15 @@ int main(int argc, char **argv) {
     rt_load_image(img, ctors, &nctor, 8192);
     fprintf(stderr, "[boot] stage 1 complete: image mapped at %#llx, %zu static constructors\n",
             (unsigned long long)rt_img_base, nctor);
+
+    /* Install FORGE 2.0.26 LotteryResultMultiLayer hook if cave 0x25de2dc is present */
+    if (ld32(rt_img_base + 0x25de2dc) == 0xf0020350u && ld32(rt_img_base + 0x25de2e0) == 0xf9462a10u) {
+        extern uint64_t rt_register_thunk(const char *name, void (*fn)(Ctx *));
+        uint64_t thunk = rt_register_thunk("forge_hook_c50", forge_hook_c50);
+        st64(rt_img_base + 0x6649c50, thunk);
+        fprintf(stderr, "[boot] installed FORGE 2.0.26 LotteryResult hook at 0x6649c50 -> %#llx\n",
+                (unsigned long long)thunk);
+    }
 
     Ctx *c = rt_new_thread_ctx();
     static char *gargv[] = { "saoub", NULL };

@@ -436,6 +436,26 @@ int main(int argc, char **argv) {
         _putenv_s("WZM_APKS", argv[2]);
     }
 
+    /* Guard against corrupted Cocos2dx HttpCookie file (causes std::out_of_range crash on /api/start) */
+    {
+        const char *wroot = getenv("WZM_ROOT");
+        if (wroot && wroot[0]) {
+            char cpath[1024];
+            snprintf(cpath, sizeof cpath, "%s\\data\\user\\0\\com.bandainamcoent.saoubf\\files\\cookieFile.txt", wroot);
+            FILE *cf = fopen(cpath, "rb");
+            if (cf) {
+                char buf[256];
+                size_t n = fread(buf, 1, sizeof(buf) - 1, cf);
+                fclose(cf);
+                buf[n] = '\0';
+                if (n == 0 || !strchr(buf, '\t')) {
+                    remove(cpath);
+                    fprintf(stderr, "[boot] removed corrupted cookieFile.txt (%zu bytes)\n", n);
+                }
+            }
+        }
+    }
+
     /* Read PC settings from Launcher environment variables */
     if (getenv("SAOUB_WIDTH"))        g_win_w = atoi(getenv("SAOUB_WIDTH"));
     if (getenv("SAOUB_HEIGHT"))       g_win_h = atoi(getenv("SAOUB_HEIGHT"));

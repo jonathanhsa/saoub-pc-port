@@ -29,7 +29,20 @@ public class Context {
     public Context getApplicationContext() { return this; }
     public AssetManager getAssets() { return assets; }
     public File getFilesDir() { return filesDir; }
+    public File getNoBackupFilesDir() {
+        File f = new File(filesDir.getParentFile(), "no_backup");
+        f.mkdirs();
+        return f;
+    }
     public File getCacheDir() { return cacheDir; }
+    public File getCodeCacheDir() { return cacheDir; }
+    public File getExternalCacheDir() { return cacheDir; }
+    public File getDataDir() { return filesDir.getParentFile(); }
+    public File getDir(String name, int mode) {
+        File f = new File(filesDir.getParentFile(), "app_" + (name == null ? "default" : name));
+        f.mkdirs();
+        return f;
+    }
     public File getExternalFilesDir(String type) {
         File f = (type == null || type.isEmpty()) ? filesDir : new File(filesDir, type);
         f.mkdirs();

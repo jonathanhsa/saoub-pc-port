@@ -158,19 +158,25 @@ public class ForgeBridgeServer {
                     org.json.JSONObject req = new org.json.JSONObject(bodyStr);
                     String lane = req.optString("lane", "banner");
                     int week = req.optInt("week", 1);
-                    if ("both".equals(lane)) {
-                        org.json.JSONObject c1 = new org.json.JSONObject();
-                        c1.put("action", "moveContentWeek"); c1.put("lane", "banner"); c1.put("week", week);
-                        net.wrightflyer.toybox.OfflineBackend.forge(act, c1);
-                        org.json.JSONObject c2 = new org.json.JSONObject();
-                        c2.put("action", "moveContentWeek"); c2.put("lane", "event"); c2.put("week", week);
-                        net.wrightflyer.toybox.OfflineBackend.forge(act, c2);
-                    } else {
-                        org.json.JSONObject cmd = new org.json.JSONObject();
-                        cmd.put("action", "moveContentWeek"); cmd.put("lane", lane); cmd.put("week", week);
-                        net.wrightflyer.toybox.OfflineBackend.forge(act, cmd);
+                    org.json.JSONObject snap;
+                    synchronized (API_LOCK) {
+                        clearRestartLatch(act);
+                        if ("both".equals(lane)) {
+                            org.json.JSONObject c1 = new org.json.JSONObject();
+                            c1.put("action", "moveContentWeek"); c1.put("lane", "banner"); c1.put("week", week);
+                            net.wrightflyer.toybox.OfflineBackend.forge(act, c1);
+                            clearRestartLatch(act);
+                            org.json.JSONObject c2 = new org.json.JSONObject();
+                            c2.put("action", "moveContentWeek"); c2.put("lane", "event"); c2.put("week", week);
+                            net.wrightflyer.toybox.OfflineBackend.forge(act, c2);
+                        } else {
+                            org.json.JSONObject cmd = new org.json.JSONObject();
+                            cmd.put("action", "moveContentWeek"); cmd.put("lane", lane); cmd.put("week", week);
+                            net.wrightflyer.toybox.OfflineBackend.forge(act, cmd);
+                        }
+                        clearRestartLatch(act);
+                        snap = net.wrightflyer.toybox.OfflineBackend.calendarSnapshot(act);
                     }
-                    org.json.JSONObject snap = net.wrightflyer.toybox.OfflineBackend.calendarSnapshot(act);
                     System.out.println("[forge-calendar] moved " + lane + " -> week " + week);
                     byte[] data = (snap != null ? snap.toString() : "{}").getBytes(java.nio.charset.StandardCharsets.UTF_8);
                     ex.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
@@ -310,6 +316,20 @@ public class ForgeBridgeServer {
     }
 
     private static File sBridgeLog = null;
+
+    private static void clearRestartLatch(Activity act) {
+        try {
+            var f = Class.forName("net.wrightflyer.toybox.OfflineRestart").getDeclaredField("required");
+            f.setAccessible(true);
+            f.setBoolean(null, false);
+        } catch (Throwable ignored) {}
+        try {
+            var mSlots = net.wrightflyer.toybox.OfflineBackend.class.getDeclaredMethod("slots", android.content.Context.class);
+            mSlots.setAccessible(true);
+            Object slotsObj = mSlots.invoke(null, act);
+            slotsObj.getClass().getMethod("loaded").invoke(slotsObj);
+        } catch (Throwable ignored) {}
+    }
 
     private static String readActiveUserId(File dataRoot) {
         try {

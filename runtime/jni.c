@@ -592,6 +592,16 @@ static int java_answer(Ctx *c, JObj *obj, JObj *m) {
             if (conn && conn->data) str = saoub_http_headers(conn->data);
         }
     }
+    else if (!strcmp(n, "getResponseHeaderByKey") && strstr(sig, "HttpURLConnection")) {
+        /* Return NULL (no Set-Cookie header) instead of fallback "?" which corrupts cookieFile.txt! */
+        have_j = 1; jv = 0;
+    }
+    else if (!strcmp(n, "getResponseHeaderByKeyInt") && strstr(sig, "HttpURLConnection")) {
+        have_j = 1; jv = 0;
+    }
+    else if (!strcmp(n, "setReadAndConnectTimeout") && strstr(sig, "HttpURLConnection")) {
+        have_j = 1; jv = 0;
+    }
     else if (!strcmp(n, "getResponseContent") && strstr(sig, "HttpURLConnection")) {
         typedef struct { uint64_t stack, gr_top, vr_top; int32_t gr_offs, vr_offs; } GVa;
         const uint8_t *body = NULL; size_t blen = 0;

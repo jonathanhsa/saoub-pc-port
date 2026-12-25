@@ -785,9 +785,61 @@ static int java_answer(Ctx *c, JObj *obj, JObj *m) {
         have_j = 1; jv = 0;
     }
     else if (!strcmp(n, "createVideoWidget")) {
-        static int s_vid_id = 0;
-        have_j = 1; jv = (uint64_t)(++s_vid_id);
-        fprintf(stderr, "[video] createVideoWidget() -> %d\n", s_vid_id);
+        extern int saoub_video_create(void);
+        have_j = 1; jv = (uint64_t)saoub_video_create();
+    }
+    else if (!strcmp(n, "setVideoUrl")) {
+        typedef struct { uint64_t stack, gr_top, vr_top; int32_t gr_offs, vr_offs; } GVa;
+        int vid_idx = 0, vsrc = 0;
+        const char *url = "";
+        if (c->x[3]) {
+            GVa va; memcpy(&va, (void *)(uintptr_t)c->x[3], sizeof va);
+            uint64_t a[3] = {0};
+            for (int k = 0; k < 3; k++) {
+                if (va.gr_offs < 0) { a[k] = ld64(va.gr_top + (int64_t)va.gr_offs); va.gr_offs += 8; }
+                else { a[k] = ld64(va.stack); va.stack += 8; }
+            }
+            vid_idx = (int)a[0]; vsrc = (int)a[1];
+            JObj *s = J(a[2]);
+            if (s && s->name) url = s->name;
+        }
+        extern void saoub_video_set_url(int id, int src, const char *url);
+        saoub_video_set_url(vid_idx, vsrc, url);
+        have_j = 1; jv = 0;
+    }
+    else if (!strcmp(n, "setDataVideo")) {
+        typedef struct { uint64_t stack, gr_top, vr_top; int32_t gr_offs, vr_offs; } GVa;
+        int vid_idx = 0, vsrc = 0, vloop = 0;
+        const char *url = "";
+        const uint8_t *vdata = NULL; size_t vlen = 0;
+        if (c->x[3]) {
+            GVa va; memcpy(&va, (void *)(uintptr_t)c->x[3], sizeof va);
+            uint64_t a[5] = {0};
+            for (int k = 0; k < 5; k++) {
+                if (va.gr_offs < 0) { a[k] = ld64(va.gr_top + (int64_t)va.gr_offs); va.gr_offs += 8; }
+                else { a[k] = ld64(va.stack); va.stack += 8; }
+            }
+            vid_idx = (int)a[0]; vsrc = (int)a[1];
+            JObj *s = J(a[2]); if (s && s->name) url = s->name;
+            vloop = (int)(a[3] & 1);
+            JObj *ba = J(a[4]); if (ba && ba->data && ba->len > 0) { vdata = ba->data; vlen = ba->len; }
+        }
+        extern void saoub_video_set_data(int id, int src, const char *url, int loop, const uint8_t *data, size_t len);
+        saoub_video_set_data(vid_idx, vsrc, url, vloop, vdata, vlen);
+        have_j = 1; jv = 0;
+    }
+    else if (!strcmp(n, "setVideoVisible")) {
+        typedef struct { uint64_t stack, gr_top, vr_top; int32_t gr_offs, vr_offs; } GVa;
+        int vid_idx = 0, vis = 1;
+        if (c->x[3]) {
+            GVa va; memcpy(&va, (void *)(uintptr_t)c->x[3], sizeof va);
+            vid_idx = (int)(va.gr_offs < 0 ? ld64(va.gr_top + (int64_t)va.gr_offs) : ld64(va.stack));
+            if (va.gr_offs < 0) va.gr_offs += 8; else va.stack += 8;
+            vis = (int)((va.gr_offs < 0 ? ld64(va.gr_top + (int64_t)va.gr_offs) : ld64(va.stack)) & 1);
+        }
+        extern void saoub_video_set_visible(int id, int vis);
+        saoub_video_set_visible(vid_idx, vis);
+        have_j = 1; jv = 0;
     }
     else if (!strcmp(n, "startVideo") || !strcmp(n, "resumeVideo") || !strcmp(n, "restartVideo")) {
         typedef struct { uint64_t stack, gr_top, vr_top; int32_t gr_offs, vr_offs; } GVa;
@@ -796,8 +848,41 @@ static int java_answer(Ctx *c, JObj *obj, JObj *m) {
             GVa va; memcpy(&va, (void *)(uintptr_t)c->x[3], sizeof va);
             vid_idx = (int)(va.gr_offs < 0 ? ld64(va.gr_top + (int64_t)va.gr_offs) : ld64(va.stack));
         }
-        extern void saoub_queue_video_done(int vid_idx);
-        saoub_queue_video_done(vid_idx);
+        extern void saoub_video_start(int id);
+        saoub_video_start(vid_idx);
+        have_j = 1; jv = 0;
+    }
+    else if (!strcmp(n, "pauseVideo")) {
+        typedef struct { uint64_t stack, gr_top, vr_top; int32_t gr_offs, vr_offs; } GVa;
+        int vid_idx = 0;
+        if (c->x[3]) {
+            GVa va; memcpy(&va, (void *)(uintptr_t)c->x[3], sizeof va);
+            vid_idx = (int)(va.gr_offs < 0 ? ld64(va.gr_top + (int64_t)va.gr_offs) : ld64(va.stack));
+        }
+        extern void saoub_video_pause(int id);
+        saoub_video_pause(vid_idx);
+        have_j = 1; jv = 0;
+    }
+    else if (!strcmp(n, "stopVideo")) {
+        typedef struct { uint64_t stack, gr_top, vr_top; int32_t gr_offs, vr_offs; } GVa;
+        int vid_idx = 0;
+        if (c->x[3]) {
+            GVa va; memcpy(&va, (void *)(uintptr_t)c->x[3], sizeof va);
+            vid_idx = (int)(va.gr_offs < 0 ? ld64(va.gr_top + (int64_t)va.gr_offs) : ld64(va.stack));
+        }
+        extern void saoub_video_stop(int id);
+        saoub_video_stop(vid_idx);
+        have_j = 1; jv = 0;
+    }
+    else if (!strcmp(n, "removeVideoWidget")) {
+        typedef struct { uint64_t stack, gr_top, vr_top; int32_t gr_offs, vr_offs; } GVa;
+        int vid_idx = 0;
+        if (c->x[3]) {
+            GVa va; memcpy(&va, (void *)(uintptr_t)c->x[3], sizeof va);
+            vid_idx = (int)(va.gr_offs < 0 ? ld64(va.gr_top + (int64_t)va.gr_offs) : ld64(va.stack));
+        }
+        extern void saoub_video_remove(int id);
+        saoub_video_remove(vid_idx);
         have_j = 1; jv = 0;
     }
     else if (!strcmp(n, "createTextBitmapShadowStroke")) {

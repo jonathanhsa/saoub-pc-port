@@ -26,6 +26,15 @@ public class ForgeBridgeServer {
         Activity act = new Activity(dataRoot, apkFile);
         Cocos2dxHelper.setActivity(act);
 
+        // Install FORGE content overlays (patched lottery.enc, event.enc, quest.enc, 470+ scout assets)
+        try {
+            net.wrightflyer.toybox.OfflineContent.install(act);
+            System.out.println("[forge-bridge] OfflineContent.install() complete!");
+        } catch (Throwable t) {
+            System.err.println("[forge-bridge] WARN: OfflineContent.install failed: " + t);
+            appendBridgeLog("[forge-bridge] WARN: OfflineContent.install failed: " + t);
+        }
+
         // Initialize FORGE save slot manager and mark active save slot as loaded
         try {
             var mSlots = net.wrightflyer.toybox.OfflineBackend.class.getDeclaredMethod("slots", android.content.Context.class);

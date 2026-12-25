@@ -858,18 +858,16 @@ int main(int argc, char **argv) {
                 }
             }
         }
-        if (g_vid_pending > 0) {
-            g_vid_pending--;
-            uint64_t fn_v = rt_find_export("Java_org_cocos2dx_lib_Cocos2dxVideoHelper_nativeExecuteVideoCallback");
-            if (fn_v && g_vid_pending == 2) {
-                fprintf(stderr, "[video] firing deferred nativeExecuteVideoCallback(%d, PLAYING=0)\n", (int)g_vid_idx);
-                c->x[0] = rt_jni_env; c->x[1] = 0; c->x[2] = (uint64_t)g_vid_idx; c->x[3] = 0; c->x[30] = 0;
-                rt_call(c, fn_v);
-            } else if (fn_v && g_vid_pending == 0) {
-                fprintf(stderr, "[video] firing deferred nativeExecuteVideoCallback(%d, COMPLETED=3)\n", (int)g_vid_idx);
-                if (getenv("SAOUB_TRACE_AFTER_VID")) { extern int jni_log; jni_log = 1; }
-                c->x[0] = rt_jni_env; c->x[1] = 0; c->x[2] = (uint64_t)g_vid_idx; c->x[3] = 3; c->x[30] = 0;
-                rt_call(c, fn_v);
+        {
+            extern int saoub_video_poll_event(int *out_idx, int *out_ev);
+            int v_idx = 0, v_ev = 0;
+            while (saoub_video_poll_event(&v_idx, &v_ev)) {
+                uint64_t fn_v = rt_find_export("Java_org_cocos2dx_lib_Cocos2dxVideoHelper_nativeExecuteVideoCallback");
+                if (fn_v) {
+                    fprintf(stderr, "[video] firing nativeExecuteVideoCallback(%d, ev=%d)\n", v_idx, v_ev);
+                    c->x[0] = rt_jni_env; c->x[1] = 0; c->x[2] = (uint64_t)v_idx; c->x[3] = (uint64_t)v_ev; c->x[30] = 0;
+                    rt_call(c, fn_v);
+                }
             }
         }
         if (getenv("SAOUB_AUTOCLICK") && frames == 150) {
@@ -930,6 +928,10 @@ int main(int argc, char **argv) {
         if (fn_render) {
             c->x[0] = rt_jni_env; c->x[1] = 0; c->x[30] = 0;
             rt_call(c, fn_render);
+        }
+        {
+            extern void saoub_video_render_overlay(int win_w, int win_h);
+            saoub_video_render_overlay(g_render_w, g_render_h);
         }
         if (getenv("SAOUB_DUMP_FRAME") && frames + 1 == atoi(getenv("SAOUB_DUMP_FRAME"))) {
             saoub_dump_bmp("C:\\Users\\CRUX1AL\\Project\\SAOUB PORT\\build\\frame.bmp", g_win_w, g_win_h);

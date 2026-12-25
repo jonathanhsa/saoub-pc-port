@@ -1820,12 +1820,28 @@ impl eframe::App for SaoubLauncher {
                         Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 24)),
                     );
 
-                    // Modal Body
+                    // Modal Body (Foreground Area + vertical ScrollArea so mouse wheel & clipping work 100%)
                     let body = Rect::from_min_max(
-                        Pos2::new(modal.left() + 22.0, tab_y + 48.0),
-                        Pos2::new(modal.right() - 22.0, modal.bottom() - 62.0),
+                        Pos2::new(modal.left() + 22.0, tab_y + 44.0),
+                        Pos2::new(modal.right() - 16.0, modal.bottom() - 62.0),
                     );
-                    ui.allocate_new_ui(egui::UiBuilder::new().max_rect(body), |ui| {
+                    painter.line_segment(
+                        [Pos2::new(modal.left() + 20.0, modal.bottom() - 58.0), Pos2::new(modal.right() - 20.0, modal.bottom() - 58.0)],
+                        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 24)),
+                    );
+                    egui::Area::new(egui::Id::new("settings_body_area"))
+                        .order(egui::Order::Foreground)
+                        .fixed_pos(body.min)
+                        .interactable(true)
+                        .show(ctx, |ui| {
+                            ui.set_min_size(body.size());
+                            ui.set_max_size(body.size());
+                            egui::ScrollArea::vertical()
+                                .id_salt("settings_scroll")
+                                .max_height(body.height())
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| {
+                                    ui.set_width(body.width() - 14.0);
                         if self.settings_tab == 0 {
                             // --- GRAPHICS & UPSCALING ---
                             ui.label(RichText::new("DISPLAY MODE  (Alt+Enter / F11 in-game)").font(font_semi(11.5)).color(TEXT_MUTED));
@@ -1957,7 +1973,9 @@ impl eframe::App for SaoubLauncher {
                                 }
                             });
                         }
-                    });
+                        ui.add_space(10.0);
+                                });
+                        });
 
                     // Modal Footer: Reset Defaults + Save & Apply
                     let save_r = Rect::from_min_size(Pos2::new(modal.right() - 178.0, modal.bottom() - 48.0), Vec2::new(156.0, 34.0));

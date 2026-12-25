@@ -203,6 +203,7 @@ _toolchain\jdk\jdk-21.0.13.1+2\bin\javac.exe -cp $cp -d build\backend\bridge bac
 | **`Space`** | Confirm / Action |
 | **`Q` / `E`** | Switch Battle Target Left / Right |
 | **`Alt + Enter`** or **`F11`** | Toggle Borderless Fullscreen |
+| **`F10`** | Toggle RivaTuner-style In-Game FPS / Frametime OSD |
 | **`Enter`** | Confirm in-game EditBox text input |
 | **`Esc`** | Cancel active EditBox *(safe in gameplay — will not close the game)* |
 | **`Alt + F4`** | Close game cleanly |

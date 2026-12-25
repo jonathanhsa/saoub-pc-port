@@ -298,6 +298,7 @@ static LRESULT CALLBACK saoub_wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         break;
     case WM_KEYDOWN:
         if (wp == VK_F11) { toggle_borderless_fullscreen(hwnd); return 0; }
+        if (wp == VK_F10) { g_show_fps = !g_show_fps; return 0; }
         if (wp == VK_ESCAPE) {
             if (g_eb_active) {
                 g_eb_active = 0;
@@ -933,6 +934,10 @@ int main(int argc, char **argv) {
             extern void saoub_video_render_overlay(int win_w, int win_h);
             saoub_video_render_overlay(g_render_w, g_render_h);
         }
+        if (g_show_fps) {
+            extern void saoub_osd_render(int win_w, int win_h);
+            saoub_osd_render(g_render_w, g_render_h);
+        }
         if (getenv("SAOUB_DUMP_FRAME") && frames + 1 == atoi(getenv("SAOUB_DUMP_FRAME"))) {
             saoub_dump_bmp("C:\\Users\\CRUX1AL\\Project\\SAOUB PORT\\build\\frame.bmp", g_win_w, g_win_h);
         }
@@ -958,10 +963,11 @@ int main(int argc, char **argv) {
             QueryPerformanceCounter(&now);
             double el = (double)(now.QuadPart - qpc_fps_t0.QuadPart) / (double)qpc_freq.QuadPart;
             if (el >= 0.5) {
+                extern void saoub_osd_update(double fps, double ms, int rw, int rh, const char *upscaler);
                 double fps = (double)fps_frames / el;
-                char title[128];
-                snprintf(title, sizeof title, "SAOUB:FORGE  |  %.0f FPS  (%.1f ms)  %dx%d", fps, 1000.0 / (fps > 0.1 ? fps : 1.0), g_render_w, g_render_h);
-                SetWindowTextA(hwnd, title);
+                double ms = 1000.0 / (fps > 0.1 ? fps : 1.0);
+                const char *up = getenv("SAOUB_UPSCALER");
+                saoub_osd_update(fps, ms, g_render_w, g_render_h, up ? up : "OFF");
                 fps_frames = 0;
                 qpc_fps_t0 = now;
             }

@@ -26,6 +26,7 @@ RUNTIME_SOURCES = [
     'shims_gles.c',
     'saoub_upscale.c',
     'saoub_video.c',
+    'saoub_osd.c',
     'shims_opensles.c',
     'shims_saoub_extra.c',
     'saoub_bitmap.c',

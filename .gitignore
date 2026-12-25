@@ -11,6 +11,7 @@ bg_trimmed.mp4
 
 # Build outputs, generated recomp C files, and local save data
 build/
+fs/
 SAOUB-Launcher.exe
 *.exe
 *.dll

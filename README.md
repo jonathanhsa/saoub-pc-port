@@ -42,9 +42,9 @@ Follow these 5 steps to play **SAOUB:FORGE** on Windows 10/11 (x64):
 > Included: `SAOUB-Launcher.exe`, ANGLE Direct3D 11 DLLs (`libEGL.dll`, `libGLESv2.dll`, `d3dcompiler_47.dll`), `libwinpthread-1.dll`, `ForgeBridgeServer` classes, `gson.jar`, `org-json.jar`, `build.py`, and `Run-SAOUB.bat`.
 
 ### Step 2 — Get Your Own SAOUB:FORGE APK
-- Download **`SAOUB-FORGE-1.9.62.apk`** from **[reforgeproject.online/download](https://reforgeproject.online/download/)**
-- Open the APK as a ZIP archive and extract:
-  - `lib/arm64-v8a/libapp.so` → `C:\Games\SAOUB-PC\apk_lib\libapp.so`
+- Download the latest **`SAOUB-FORGE-*.apk`** (tested on **`v2.0.26`**) from **[reforgeproject.online/download](https://reforgeproject.online/download/)**
+- Open **`SAOUB-Launcher.exe`** and click **`SELECT / UPDATE APK`** — the launcher automatically extracts `libapp.so`, converts `classes.dex` / `classes2.dex` via `dex2jar`, updates `FORGE` content overlays (`OfflineContent`), and rebuilds `saoub.exe` incrementally without touching your save data!
+- *(Or manually extract `lib/arm64-v8a/libapp.so` → `C:\Games\SAOUB-PC\apk_lib\libapp.so`)*
 
 ### Step 3 — One-Time Local Setup (`_toolchain/`)
 Place portable toolchains inside `C:\Games\SAOUB-PC\_toolchain\`:
@@ -80,8 +80,10 @@ Place portable toolchains inside `C:\Games\SAOUB-PC\_toolchain\`:
 | **Native Performance** | Static **ARM64 → x86-64** recompilation (`saoub.exe`) — no Android emulator overhead, lightweight memory footprint, and `timeBeginPeriod(1)` hybrid frame pacing. |
 | **Display & DPI** | Per-Monitor **DPI Aware V2** (`Windowed`, `Borderless`, and exclusive `Fullscreen`), `720p`–`4K` presets, `75%`–`200%` internal render scale, `30 / 45 / 60 / 120 / Uncapped` FPS limiter, V-Sync, and `Alt+Enter` / `F11` quick toggle. |
 | **Cross-GPU Upscaling** | Built-in **OpenGL ES 2.0/3.0** spatial post-process shaders (`saoub_upscale.c`) working on **NVIDIA, AMD, and Intel** GPUs + 8× anisotropic texture filtering. |
-| **Audio Engine** | Real **OpenSL ES → Windows `waveOut`** bridge (`shims_opensles.c`) for Cricket Audio BGM, SFX, and voice playback with master volume & auto-mute on Alt-Tab. |
-| **PC Input** | Direct mouse-to-touch mapping and live PC keyboard typing for in-game `EditBox` inputs (create username, search, chat). |
+| **Audio Engine** | Real **OpenSL ES → Windows `waveOut`** bridge (`shims_opensles.c`) with a jitter-free **80 ms coalescing ring buffer** (`THREAD_PRIORITY_TIME_CRITICAL`) for smooth Cricket Audio BGM, SFX, and voice playback + auto-mute on Alt-Tab. |
+| **In-Game Video Player** | Native **Windows Media Foundation (`IMFSourceReader`)** MP4 decoder (`saoub_video.c`) composited over ANGLE GLES 2.0 for opening, cutscenes, and gacha animations (zero external DLLs). |
+| **PC Input & Controls** | Full mouse-to-touch drag/click, **`WASD` / Arrow keys** virtual analog stick for field exploration, battle hotkeys (`1/2/3`, `4/R`, `Space`, `Q/E`), and live PC keyboard typing for in-game `EditBox` inputs. |
+| **1-Click APK Updater** | Built-in **SELECT / UPDATE APK** workflow with automatic FORGE `.plt..text` code-cave detection (`2.0.26+`), `dex2jar` backend rebuild, `OfflineContent` overlay sync, and save-safe incremental recompilation. |
 | **SAO Rust Launcher** | Frameless **Alicization HUD** launcher (`eframe`/`egui`) with live patch notes from `reforgeproject.online`, auto game data download/pause/resume/repair, and custom MP4 background support. |
 | **50-Week Banner Calendar** | Browse the full **50-week scout & event schedule** with live banner artwork from `reforgeproject.online/calendar/`, character search, and **time-jump** directly into any week (`OfflineCalendar.moveWeek`). |
 | **Gift Code Generator** | Browse **1,890 official presets** (`Diamond Cubes`, `Forge Points`, `Skip Tickets`, characters, weapons, armor, rings, materials, outfits, songs) and generate valid `FRG-` codes or redeem straight to your active save. |
@@ -129,13 +131,15 @@ flowchart LR
 
 ```text
 saoub-pc-port/
-├── build.py                # Disassemble, translate, compile & link pipeline
+├── build.py                # Disassemble (incl. FORGE code caves), translate, compile & link pipeline
+├── known_entries.txt       # Runtime-discovered ARM64 entry points
 ├── Run-SAOUB.bat           # Quick direct launch helper
 ├── runtime/                # C runtime shims
-│   ├── main_saoub.c        #   Win32 window, DPI, display modes, frame pacer, EditBox
+│   ├── main_saoub.c        #   Win32 window, DPI, display modes, frame pacer, WASD/hotkeys, EditBox
 │   ├── shims_gles.c        #   ANGLE EGL / OpenGL ES 2.0/3.0 shim + anisotropic filtering
 │   ├── saoub_upscale.c     #   Cross-GPU GLES spatial upscaler shaders (FSR1/CAS/NIS/Bicubic/Anime4K)
-│   ├── shims_opensles.c    #   OpenSL ES → Windows waveOut PCM audio backend
+│   ├── saoub_video.c       #   Windows Media Foundation MP4 video player + GLES overlay
+│   ├── shims_opensles.c    #   OpenSL ES → Windows waveOut 80ms ring-buffer PCM audio backend
 │   ├── saoub_http.c        #   WinHTTP bridge to localhost ForgeBridgeServer
 │   ├── saoub_shop.c/.h     #   FORGE Free Shop catalog, balance & purchase client
 │   ├── jni.c / rt.c        #   Emulated JavaVM/JNIEnv & ARM64 runtime core
@@ -193,9 +197,15 @@ _toolchain\jdk\jdk-21.0.13.1+2\bin\javac.exe -cp $cp -d build\backend\bridge bac
 
 | Hotkey | Action |
 | :--- | :--- |
+| **`W` `A` `S` `D`** or **Arrow Keys** | Move character (virtual analog stick on field maps) |
+| **`1` / `2` / `3`** | Battle Skill 1 / Skill 2 / Skill 3 |
+| **`4`** or **`R`** | Incarnate Skill / Character Switch |
+| **`Space`** | Confirm / Action |
+| **`Q` / `E`** | Switch Battle Target Left / Right |
 | **`Alt + Enter`** or **`F11`** | Toggle Borderless Fullscreen |
 | **`Enter`** | Confirm in-game EditBox text input |
-| **`Esc`** | Close active EditBox / Exit game |
+| **`Esc`** | Cancel active EditBox *(safe in gameplay — will not close the game)* |
+| **`Alt + F4`** | Close game cleanly |
 
 ---
 

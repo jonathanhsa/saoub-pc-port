@@ -45,6 +45,8 @@ extern void saoub_audio_set_master_volume(int percent, int muted);
 
 static int g_win_w = 1280, g_win_h = 720;
 static int g_render_w = 1280, g_render_h = 720;
+int saoub_get_render_w(void) { return g_render_w; }
+int saoub_get_render_h(void) { return g_render_h; }
 static int g_client_w = 1280, g_client_h = 720;
 static int g_display_mode = 0; /* 0=Windowed, 1=Borderless, 2=Fullscreen */
 static int g_disp_changed = 0; /* 1 if ChangeDisplaySettingsA was applied */

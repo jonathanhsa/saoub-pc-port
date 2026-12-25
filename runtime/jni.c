@@ -824,8 +824,48 @@ static int java_answer(Ctx *c, JObj *obj, JObj *m) {
             vloop = (int)(a[3] & 1);
             JObj *ba = J(a[4]); if (ba && ba->data && ba->len > 0) { vdata = ba->data; vlen = ba->len; }
         }
-        extern void saoub_video_set_data(int id, int src, const char *url, int loop, const uint8_t *data, size_t len);
+        extern void saoub_video_set_data(int id, int src, const char *url, int is_to_back, const uint8_t *data, size_t len);
         saoub_video_set_data(vid_idx, vsrc, url, vloop, vdata, vlen);
+        have_j = 1; jv = 0;
+    }
+    else if (!strcmp(n, "setLooping")) {
+        typedef struct { uint64_t stack, gr_top, vr_top; int32_t gr_offs, vr_offs; } GVa;
+        int vid_idx = 0, vloop = 0;
+        if (c->x[3]) {
+            GVa va; memcpy(&va, (void *)(uintptr_t)c->x[3], sizeof va);
+            vid_idx = (int)(va.gr_offs < 0 ? ld64(va.gr_top + (int64_t)va.gr_offs) : ld64(va.stack));
+            if (va.gr_offs < 0) va.gr_offs += 8; else va.stack += 8;
+            vloop = (int)((va.gr_offs < 0 ? ld64(va.gr_top + (int64_t)va.gr_offs) : ld64(va.stack)) & 1);
+        }
+        extern void saoub_video_set_looping(int id, int loop);
+        saoub_video_set_looping(vid_idx, vloop);
+        have_j = 1; jv = 0;
+    }
+    else if (!strcmp(n, "setVideoRect")) {
+        typedef struct { uint64_t stack, gr_top, vr_top; int32_t gr_offs, vr_offs; } GVa;
+        int a[5] = {0};
+        if (c->x[3]) {
+            GVa va; memcpy(&va, (void *)(uintptr_t)c->x[3], sizeof va);
+            for (int k = 0; k < 5; k++) {
+                if (va.gr_offs < 0) { a[k] = (int)ld64(va.gr_top + (int64_t)va.gr_offs); va.gr_offs += 8; }
+                else { a[k] = (int)ld64(va.stack); va.stack += 8; }
+            }
+        }
+        extern void saoub_video_set_rect(int id, int left, int top, int width, int height);
+        saoub_video_set_rect(a[0], a[1], a[2], a[3], a[4]);
+        have_j = 1; jv = 0;
+    }
+    else if (!strcmp(n, "setFullScreenEnabled")) {
+        typedef struct { uint64_t stack, gr_top, vr_top; int32_t gr_offs, vr_offs; } GVa;
+        int vid_idx = 0, fs = 0;
+        if (c->x[3]) {
+            GVa va; memcpy(&va, (void *)(uintptr_t)c->x[3], sizeof va);
+            vid_idx = (int)(va.gr_offs < 0 ? ld64(va.gr_top + (int64_t)va.gr_offs) : ld64(va.stack));
+            if (va.gr_offs < 0) va.gr_offs += 8; else va.stack += 8;
+            fs = (int)((va.gr_offs < 0 ? ld64(va.gr_top + (int64_t)va.gr_offs) : ld64(va.stack)) & 1);
+        }
+        extern void saoub_video_set_fullscreen(int id, int fs);
+        saoub_video_set_fullscreen(vid_idx, fs);
         have_j = 1; jv = 0;
     }
     else if (!strcmp(n, "setVideoVisible")) {

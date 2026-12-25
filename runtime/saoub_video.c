@@ -75,10 +75,14 @@ typedef struct {
     char path[1024];
     int is_temp_file;
     int loop;
+    int is_to_back;
     int visible;
     int playing;
     int stop_req;
     int paused;
+    int has_rect;
+    int rect_x, rect_y, rect_w, rect_h;
+    int fullscreen;
     int fallback_frames; /* >0 if MF failed to open -> delayed PLAYING/COMPLETED fallback */
 #ifdef _WIN32
     HANDLE thread;
@@ -363,10 +367,12 @@ void saoub_video_set_url(int id, int src, const char *url) {
     fprintf(stderr, "[video] setVideoUrl(id=%d, src=%d, url='%s') -> '%s'\n", id, src, url ? url : "", v->path);
 }
 
-void saoub_video_set_data(int id, int src, const char *url, int loop, const uint8_t *data, size_t len) {
+void saoub_video_set_data(int id, int src, const char *url, int is_to_back, const uint8_t *data, size_t len) {
     VidSlot *v = find_vid(id);
     if (!v) return;
-    v->loop = loop ? 1 : 0;
+    /* NOTE: 4th arg of Cocos2dxVideoHelper.setDataVideo is isToBack, NOT loop!
+     * Looping is controlled solely by setLooping(id, bool). */
+    v->is_to_back = is_to_back ? 1 : 0;
     if (data && len > 0) {
         char tmpdir[512] = "";
 #ifdef _WIN32
@@ -375,12 +381,36 @@ void saoub_video_set_data(int id, int src, const char *url, int loop, const uint
         snprintf(v->path, sizeof v->path, "%ssaoub_vid_%d.mp4", tmpdir, id);
         FILE *f = fopen(v->path, "wb");
         if (f) { fwrite(data, 1, len, f); fclose(f); v->is_temp_file = 1; }
-        fprintf(stderr, "[video] setDataVideo(id=%d, src=%d, loop=%d, bytes=%zu) -> '%s'\n", id, src, loop, len, v->path);
+        fprintf(stderr, "[video] setDataVideo(id=%d, src=%d, isToBack=%d, bytes=%zu) -> '%s'\n", id, src, v->is_to_back, len, v->path);
     } else {
         resolve_android_path(url, v->path, sizeof v->path);
         v->is_temp_file = 0;
-        fprintf(stderr, "[video] setDataVideo(id=%d, src=%d, loop=%d, url='%s') -> '%s'\n", id, src, loop, url ? url : "", v->path);
+        fprintf(stderr, "[video] setDataVideo(id=%d, src=%d, isToBack=%d, url='%s') -> '%s'\n", id, src, v->is_to_back, url ? url : "", v->path);
     }
+}
+
+void saoub_video_set_looping(int id, int loop) {
+    VidSlot *v = find_vid(id);
+    if (v) {
+        v->loop = loop ? 1 : 0;
+        fprintf(stderr, "[video] setLooping(id=%d, loop=%d)\n", id, v->loop);
+    }
+}
+
+void saoub_video_set_rect(int id, int left, int top, int width, int height) {
+    VidSlot *v = find_vid(id);
+    if (v && width > 0 && height > 0) {
+        v->has_rect = 1;
+        v->rect_x = left;
+        v->rect_y = top;
+        v->rect_w = width;
+        v->rect_h = height;
+    }
+}
+
+void saoub_video_set_fullscreen(int id, int fs) {
+    VidSlot *v = find_vid(id);
+    if (v) v->fullscreen = fs ? 1 : 0;
 }
 
 void saoub_video_set_visible(int id, int vis) {
@@ -463,6 +493,7 @@ typedef GLboolean (*p_glIsEnabled)(GLenum);
 typedef void (*p_glGetIntegerv)(GLenum, GLint *);
 typedef void (*p_glViewport)(GLint, GLint, GLsizei, GLsizei);
 typedef void (*p_glPixelStorei)(GLenum, GLint);
+typedef void (*p_glBindFramebuffer)(GLenum, GLuint);
 
 static struct {
     int init;
@@ -499,6 +530,7 @@ static struct {
     p_glGetIntegerv GetIntegerv;
     p_glViewport Viewport;
     p_glPixelStorei PixelStorei;
+    p_glBindFramebuffer BindFramebuffer;
 } g_gl;
 
 static void vid_gl_init(void) {
@@ -511,7 +543,7 @@ static void vid_gl_init(void) {
     LP(GetAttribLocation); LP(GetUniformLocation); LP(Uniform1i);
     LP(GenBuffers); LP(BindBuffer); LP(BufferData);
     LP(EnableVertexAttribArray); LP(DisableVertexAttribArray); LP(VertexAttribPointer);
-    LP(DrawArrays); LP(Disable); LP(Enable); LP(IsEnabled); LP(GetIntegerv); LP(Viewport); LP(PixelStorei);
+    LP(DrawArrays); LP(Disable); LP(Enable); LP(IsEnabled); LP(GetIntegerv); LP(Viewport); LP(PixelStorei); LP(BindFramebuffer);
 #undef LP
     if (!g_gl.CreateProgram || !g_gl.GenTextures || !g_gl.DrawArrays) return;
 
@@ -560,7 +592,7 @@ void saoub_video_render_overlay(int win_w, int win_h) {
     if (!g_gl.prog || !g_gl.tex) return;
 
     /* Save GL state */
-    GLint prev_prog = 0, prev_act = 0, prev_tex = 0, prev_vbo = 0, prev_vp[4] = {0,0,0,0};
+    GLint prev_prog = 0, prev_act = 0, prev_tex = 0, prev_vbo = 0, prev_vp[4] = {0,0,0,0}, prev_fbo = 0;
     GLboolean was_blend = g_gl.IsEnabled(GL_BLEND);
     GLboolean was_depth = g_gl.IsEnabled(GL_DEPTH_TEST);
     GLboolean was_scis  = g_gl.IsEnabled(GL_SCISSOR_TEST);
@@ -570,6 +602,9 @@ void saoub_video_render_overlay(int win_w, int win_h) {
     g_gl.GetIntegerv(GL_TEXTURE_BINDING_2D, &prev_tex);
     g_gl.GetIntegerv(GL_ARRAY_BUFFER_BINDING, &prev_vbo);
     g_gl.GetIntegerv(GL_VIEWPORT, prev_vp);
+    g_gl.GetIntegerv(GL_FRAMEBUFFER_BINDING, &prev_fbo);
+    if (g_gl.BindFramebuffer && prev_fbo != 0)
+        g_gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
 
     g_gl.ActiveTexture(GL_TEXTURE0);
     g_gl.BindTexture(GL_TEXTURE_2D, g_gl.tex);
@@ -600,7 +635,25 @@ void saoub_video_render_overlay(int win_w, int win_h) {
     g_gl.Disable(GL_DEPTH_TEST);
     g_gl.Disable(GL_SCISSOR_TEST);
     g_gl.Disable(GL_CULL_FACE);
-    g_gl.Viewport(0, 0, win_w, win_h);
+
+    /* Respect Cocos2d-x setVideoRect(left, top, width, height) unless fullscreen is enabled */
+    int vx = 0, vy = 0, vw = win_w, vh = win_h;
+    if (v->has_rect && !v->fullscreen && v->rect_w > 0 && v->rect_h > 0) {
+        extern int saoub_get_render_w(void);
+        extern int saoub_get_render_h(void);
+        int rw = saoub_get_render_w();
+        int rh = saoub_get_render_h();
+        if (rw <= 0) rw = win_w;
+        if (rh <= 0) rh = win_h;
+        float sx = (float)win_w / (float)rw;
+        float sy = (float)win_h / (float)rh;
+        vx = (int)(v->rect_x * sx);
+        vw = (int)(v->rect_w * sx);
+        vh = (int)(v->rect_h * sy);
+        vy = win_h - (int)((v->rect_y + v->rect_h) * sy);
+        if (vw < 8 || vh < 8) { vx = 0; vy = 0; vw = win_w; vh = win_h; }
+    }
+    g_gl.Viewport(vx, vy, vw, vh);
     g_gl.UseProgram(g_gl.prog);
     g_gl.Uniform1i(g_gl.u_tex, 0);
     g_gl.BindBuffer(GL_ARRAY_BUFFER, g_gl.vbo);
@@ -613,6 +666,8 @@ void saoub_video_render_overlay(int win_w, int win_h) {
     g_gl.DisableVertexAttribArray((GLuint)g_gl.a_uv);
 
     /* Restore GL state */
+    if (g_gl.BindFramebuffer && prev_fbo != 0)
+        g_gl.BindFramebuffer(GL_FRAMEBUFFER, (GLuint)prev_fbo);
     g_gl.UseProgram((GLuint)prev_prog);
     g_gl.BindBuffer(GL_ARRAY_BUFFER, (GLuint)prev_vbo);
     g_gl.ActiveTexture((GLenum)prev_act);
